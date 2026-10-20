@@ -1,0 +1,15 @@
+.app{
+  width:960px;max-width:96vw;height:92vh;max-height:900px;
+  background:var(--bg-light);border-radius:8px;overflow:hidden;
+  box-shadow:0 8px 30px rgba(0,0,0,.35);
+  display:flex;flex-direction:column;position:relative;
+}
+.screen{display:none;flex-direction:column;height:100%}
+.screen.active{display:flex}
+.header{
+  background:var(--bg-dark);color:#fff;padding:12px 20px;
+  display:flex;justify-content:flex-end;align-items:center;flex-shrink:0;
+}
+.content{flex:1;overflow-y:auto;background:var(--bg-mid);padding:20px}
+.two-col{display:flex;gap:20px}
+.two-col>div{flex:1;min-width:0}

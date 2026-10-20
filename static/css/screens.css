@@ -1,0 +1,17 @@
+#screen-auth{justify-content:center;align-items:center;background:var(--bg-dark)}
+.auth-box{background:#fff;border-radius:8px;padding:32px;width:340px;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+.auth-box h2{text-align:center;margin-bottom:22px}
+.auth-links{text-align:center;margin-top:14px;font-size:12px;color:var(--muted);cursor:pointer}
+.auth-links a{color:var(--accent)}
+
+.survey-wrap{max-width:520px;margin:0 auto}
+.survey-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #eee}
+.survey-row input{width:70px;margin:0;text-align:center}
+
+#survey-rows input:disabled{background:#eef2f8;color:var(--accent);font-weight:600;opacity:1;cursor:not-allowed}
+#survey-rows input::-webkit-outer-spin-button,
+#survey-rows input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+#survey-rows input[type=number]{-moz-appearance:textfield;appearance:textfield}
+
+.team-row{display:flex;justify-content:space-between;padding:10px;border-bottom:1px solid #eee;cursor:pointer;font-size:14px}
+.team-row:hover{background:#f5f7fa}

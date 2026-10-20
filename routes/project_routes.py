@@ -1,0 +1,197 @@
+from flask import Blueprint, request, jsonify, g
+from models import db, User, Project, ProjectStudent, Survey, Team, TeamMember
+from auth import auth_required, role_required
+from algorithm import distribute
+import json
+
+bp = Blueprint('projects', __name__, url_prefix='/api/projects')
+
+
+@bp.get('/my')
+@auth_required
+def my_project():
+    if g.user.role == 'teacher':
+        rows = Project.query.filter_by(teacher_id=g.user.id).order_by(Project.id.desc()).all()
+        return jsonify([{'id': p.id, 'title': p.title, 'status': p.status} for p in rows])
+
+    ps = ProjectStudent.query.filter_by(student_id=g.user.id).order_by(ProjectStudent.id.desc()).first()
+    tm = TeamMember.query.filter_by(student_id=g.user.id).order_by(TeamMember.id.desc()).first()
+
+    project = None
+    if tm: project = Project.query.get(tm.team.project_id)
+    elif ps: project = Project.query.get(ps.project_id)
+    if not project: return jsonify(None)
+
+    survey = Survey.query.filter_by(project_id=project.id, student_id=g.user.id).first()
+
+    team_member = TeamMember.query.join(Team).filter(
+        Team.project_id == project.id, TeamMember.student_id == g.user.id).first()
+    my_team = None
+    if team_member:
+        members = TeamMember.query.filter_by(team_id=team_member.team_id).all()
+        my_team = {
+            'id': team_member.team_id, 'name': team_member.team.name,
+            'role': team_member.role,
+            'members': [{
+                'id': m.student.id, 'full_name': m.student.full_name,
+                'group_name': m.student.group_name, 'role': m.role
+            } for m in members]
+        }
+
+    ps_rec = ProjectStudent.query.filter_by(project_id=project.id, student_id=g.user.id).first()
+    return jsonify({
+        'id': project.id, 'title': project.title, 'status': project.status,
+        'survey': survey.priorities_list() if survey else None,
+        'survey_allowed': ps_rec.allowed_list() if ps_rec else None,
+        'myTeam': my_team
+    })
+
+
+@bp.post('')
+@role_required('teacher')
+def create_project():
+    d = request.get_json() or {}
+    title = (d.get('title') or '').strip()
+    ids = d.get('studentIds') or []
+    allowed = d.get('allowedRoles') or {}
+    if not title or not ids:
+        return jsonify({'error': 'Некорректные данные'}), 400
+
+    p = Project(title=title, teacher_id=g.user.id, status='waiting')
+    db.session.add(p); db.session.flush()
+
+    for sid in ids:
+        roles = allowed.get(str(sid)) or allowed.get(sid)
+        db.session.add(ProjectStudent(
+            project_id=p.id, student_id=sid,
+            allowed_roles=json.dumps(roles, ensure_ascii=False) if roles else None
+        ))
+    db.session.commit()
+    return jsonify({'id': p.id})
+
+
+@bp.post('/<int:pid>/survey')
+@role_required('student')
+def submit_survey(pid):
+    d = request.get_json() or {}
+    pr = d.get('priorities') or []
+    if not isinstance(pr, list) or not pr:
+        return jsonify({'error': 'Пустая анкета'}), 400
+
+    ps = ProjectStudent.query.filter_by(project_id=pid, student_id=g.user.id).first()
+    if not ps:
+        return jsonify({'error': 'Вас нет в рассылке'}), 403
+
+    allowed = ps.allowed_list()
+    if len(set(pr)) != len(pr):
+        return jsonify({'error': 'Приоритеты не должны повторяться'}), 400
+    if allowed and any(r not in allowed for r in pr):
+        return jsonify({'error': 'Недопустимая роль'}), 400
+
+    s = Survey.query.filter_by(project_id=pid, student_id=g.user.id).first()
+    if s: s.priorities = json.dumps(pr, ensure_ascii=False)
+    else:
+        db.session.add(Survey(project_id=pid, student_id=g.user.id,
+                              priorities=json.dumps(pr, ensure_ascii=False)))
+    db.session.commit()
+    return jsonify({'ok': True})
+
+
+@bp.post('/<int:pid>/distribute')
+@role_required('teacher')
+def run_distribution(pid):
+    p = Project.query.filter_by(id=pid, teacher_id=g.user.id).first()
+    if not p: return jsonify({'error': 'Проект не найден'}), 404
+
+    parts = ProjectStudent.query.filter_by(project_id=pid).all()
+    students = [{
+        'id': x.student.id, 'full_name': x.student.full_name,
+        'group_name': x.student.group_name, 'rating': x.student.rating or 3
+    } for x in parts]
+    surveys = {s.student_id: s.priorities_list() for s in Survey.query.filter_by(project_id=pid).all()}
+    allowed = {x.student_id: x.allowed_list() for x in parts}
+
+    teams, unassigned = distribute(students, surveys, allowed, team_size=3)
+
+    Team.query.filter_by(project_id=pid).delete()
+    db.session.flush()
+    for i, team in enumerate(teams, 1):
+        t = Team(project_id=pid, name=f'Команда {i}')
+        db.session.add(t); db.session.flush()
+        for m in team:
+            db.session.add(TeamMember(team_id=t.id, student_id=m['id'], role=m['role']))
+
+    p.status = 'moderation'
+    db.session.commit()
+    return jsonify({'ok': True})
+
+
+@bp.get('/<int:pid>/state')
+@role_required('teacher')
+def state(pid):
+    p = Project.query.filter_by(id=pid, teacher_id=g.user.id).first()
+    if not p: return jsonify({'error': 'Проект не найден'}), 404
+
+    teams = []
+    for t in Team.query.filter_by(project_id=pid).order_by(Team.id).all():
+        members = [{
+            'id': m.student.id, 'full_name': m.student.full_name,
+            'group_name': m.student.group_name, 'role': m.role
+        } for m in TeamMember.query.filter_by(team_id=t.id).order_by(TeamMember.id).all()]
+        teams.append({'id': t.id, 'name': t.name, 'members': members})
+
+    assigned = [m.student_id for m in TeamMember.query.join(Team).filter(Team.project_id == pid).all()]
+    unassigned = []
+    for x in ProjectStudent.query.filter_by(project_id=pid).all():
+        if x.student_id not in assigned:
+            unassigned.append({
+                'id': x.student.id, 'full_name': x.student.full_name,
+                'group_name': x.student.group_name, 'rating': x.student.rating or 3
+            })
+
+    return jsonify({
+        'project': {'id': p.id, 'title': p.title, 'status': p.status},
+        'teams': teams, 'unassigned': unassigned,
+        'surveysCount': Survey.query.filter_by(project_id=pid).count(),
+        'studentsCount': ProjectStudent.query.filter_by(project_id=pid).count()
+    })
+
+
+@bp.post('/<int:pid>/approve')
+@role_required('teacher')
+def approve(pid):
+    p = Project.query.filter_by(id=pid, teacher_id=g.user.id).first()
+    if not p: return jsonify({'error': 'Проект не найден'}), 404
+    p.status = 'approved'
+    db.session.commit()
+    return jsonify({'ok': True})
+
+
+@bp.get('/<int:pid>/export')
+@role_required('teacher')
+def export_project(pid):
+    import csv, io
+    from flask import Response
+
+    p = Project.query.filter_by(id=pid, teacher_id=g.user.id).first()
+    if not p: return jsonify({'error': 'Проект не найден'}), 404
+
+    fmt = request.args.get('format', 'json').lower()
+    data = []
+    for t in Team.query.filter_by(project_id=pid).order_by(Team.id).all():
+        for m in TeamMember.query.filter_by(team_id=t.id).order_by(TeamMember.id).all():
+            data.append({
+                'team': t.name, 'full_name': m.student.full_name,
+                'group': m.student.group_name, 'role': m.role
+            })
+
+    if fmt == 'csv':
+        buf = io.StringIO()
+        w = csv.DictWriter(buf, fieldnames=['team','full_name','group','role'])
+        w.writeheader(); w.writerows(data)
+        return Response(
+            '\ufeff' + buf.getvalue(),
+            mimetype='text/csv; charset=utf-8',
+            headers={'Content-Disposition': f'attachment; filename=project_{pid}.csv'}
+        )
+    return jsonify(data)
