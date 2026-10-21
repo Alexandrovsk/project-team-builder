@@ -8,9 +8,16 @@ bp = Blueprint('auth', __name__, url_prefix='/api/auth')
 @bp.post('/login')
 def login():
     d = request.get_json() or {}
-    user = User.query.filter_by(login=(d.get('login') or '').strip()).first()
-    if not user or not verify_password(d.get('password') or '', user.password_hash):
+    login_ = (d.get('login') or '').strip()
+    pwd = d.get('password') or ''
+
+    if not login_ or not pwd:
+        return jsonify({'error': 'Заполните логин и пароль'}), 400
+
+    user = User.query.filter_by(login=login_).first()
+    if not user or not verify_password(pwd, user.password_hash):
         return jsonify({'error': 'Неверный логин или пароль'}), 401
+
     login_user(user)
     return jsonify(user.to_dict())
 
@@ -20,23 +27,33 @@ def register():
     d = request.get_json() or {}
     login_ = (d.get('login') or '').strip()
     pwd = d.get('password') or ''
-    role = d.get('role')
     name = (d.get('full_name') or '').strip()
     group = (d.get('group_name') or '').strip() or None
 
-    if not all([login_, pwd, role, name]):
+    if not all([login_, pwd, name]):
         return jsonify({'error': 'Заполните все поля'}), 400
-    if role not in ('student','teacher'):
-        return jsonify({'error': 'Недопустимая роль'}), 400
+    if len(login_) < 3:
+        return jsonify({'error': 'Логин должен быть не короче 3 символов'}), 400
+    if len(pwd) < 6:
+        return jsonify({'error': 'Пароль должен быть не короче 6 символов'}), 400
+    if not group:
+        return jsonify({'error': 'Укажите группу'}), 400
     if User.query.filter_by(login=login_).first():
         return jsonify({'error': 'Логин уже занят'}), 400
 
+    # Все новые пользователи — студенты.
+    # Роль преподавателя и админа назначает только администратор.
     user = User(
-        login=login_, password_hash=hash_password(pwd),
-        role=role, full_name=name,
-        group_name=group if role == 'student' else None, rating=3
+        login=login_,
+        password_hash=hash_password(pwd),
+        role='student',
+        full_name=name,
+        group_name=group,
+        rating=3,
+        is_admin=False
     )
-    db.session.add(user); db.session.commit()
+    db.session.add(user)
+    db.session.commit()
     login_user(user)
     return jsonify(user.to_dict())
 

@@ -46,3 +46,15 @@ def role_required(*roles):
             return fn(*args, **kwargs)
         return wrapper
     return deco
+
+def admin_required(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        user = current_user()
+        if not user:
+            return jsonify({'error': 'Не авторизован'}), 401
+        if user.role != 'teacher' or not user.is_admin:
+            return jsonify({'error': 'Нет доступа'}), 403
+        g.user = user
+        return fn(*args, **kwargs)
+    return wrapper

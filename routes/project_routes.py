@@ -101,7 +101,18 @@ def submit_survey(pid):
 @role_required('teacher')
 def run_distribution(pid):
     p = Project.query.filter_by(id=pid, teacher_id=g.user.id).first()
-    if not p: return jsonify({'error': 'Проект не найден'}), 404
+    if not p:
+        return jsonify({'error': 'Проект не найден'}), 404
+
+    # Проверяем: если команды уже есть — спросим подтверждение на клиенте
+    existing = Team.query.filter_by(project_id=pid).count()
+    force = request.args.get('force') == '1'
+    if existing > 0 and not force:
+        return jsonify({
+            'error': 'Команды уже сформированы',
+            'needConfirm': True,
+            'teamsCount': existing
+        }), 409
 
     parts = ProjectStudent.query.filter_by(project_id=pid).all()
     students = [{
@@ -113,11 +124,13 @@ def run_distribution(pid):
 
     teams, unassigned = distribute(students, surveys, allowed, team_size=3)
 
+    # Чистим старые команды и создаём новые
     Team.query.filter_by(project_id=pid).delete()
     db.session.flush()
     for i, team in enumerate(teams, 1):
         t = Team(project_id=pid, name=f'Команда {i}')
-        db.session.add(t); db.session.flush()
+        db.session.add(t)
+        db.session.flush()
         for m in team:
             db.session.add(TeamMember(team_id=t.id, student_id=m['id'], role=m['role']))
 
@@ -130,7 +143,8 @@ def run_distribution(pid):
 @role_required('teacher')
 def state(pid):
     p = Project.query.filter_by(id=pid, teacher_id=g.user.id).first()
-    if not p: return jsonify({'error': 'Проект не найден'}), 404
+    if not p:
+        return jsonify({'error': 'Проект не найден'}), 404
 
     teams = []
     for t in Team.query.filter_by(project_id=pid).order_by(Team.id).all():
@@ -140,18 +154,21 @@ def state(pid):
         } for m in TeamMember.query.filter_by(team_id=t.id).order_by(TeamMember.id).all()]
         teams.append({'id': t.id, 'name': t.name, 'members': members})
 
-    assigned = [m.student_id for m in TeamMember.query.join(Team).filter(Team.project_id == pid).all()]
-    unassigned = []
-    for x in ProjectStudent.query.filter_by(project_id=pid).all():
-        if x.student_id not in assigned:
-            unassigned.append({
-                'id': x.student.id, 'full_name': x.student.full_name,
-                'group_name': x.student.group_name, 'rating': x.student.rating or 3
-            })
+    # Все участники рассылки
+    all_participants = [{
+        'id': x.student.id, 'full_name': x.student.full_name,
+        'group_name': x.student.group_name, 'rating': x.student.rating or 3,
+        'hasSurvey': Survey.query.filter_by(project_id=pid, student_id=x.student.id).first() is not None
+    } for x in ProjectStudent.query.filter_by(project_id=pid).all()]
+
+    assigned_ids = {m.student_id for m in TeamMember.query.join(Team).filter(Team.project_id == pid).all()}
+    unassigned = [p for p in all_participants if p['id'] not in assigned_ids]
 
     return jsonify({
         'project': {'id': p.id, 'title': p.title, 'status': p.status},
-        'teams': teams, 'unassigned': unassigned,
+        'teams': teams,
+        'unassigned': unassigned,
+        'allParticipants': all_participants,
         'surveysCount': Survey.query.filter_by(project_id=pid).count(),
         'studentsCount': ProjectStudent.query.filter_by(project_id=pid).count()
     })

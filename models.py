@@ -14,12 +14,14 @@ class User(db.Model):
     full_name = db.Column(db.String(255), nullable=False)
     group_name = db.Column(db.String(64))
     rating = db.Column(db.Integer, default=3)
+    is_admin = db.Column(db.Boolean, default=False, nullable=False)
 
     def to_dict(self):
         return {
             'id': self.id, 'login': self.login, 'role': self.role,
             'full_name': self.full_name, 'group_name': self.group_name,
-            'rating': self.rating
+            'rating': self.rating,
+            'is_admin': self.is_admin,
         }
 
 

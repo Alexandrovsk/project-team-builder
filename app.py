@@ -6,6 +6,7 @@ from routes.auth_routes import bp as auth_bp
 from routes.directory_routes import bp as dir_bp
 from routes.project_routes import bp as project_bp
 from routes.team_routes import bp as team_bp
+from routes.admin_routes import bp as admin_bp
 
 
 def create_app():
@@ -17,6 +18,7 @@ def create_app():
     app.register_blueprint(dir_bp)
     app.register_blueprint(project_bp)
     app.register_blueprint(team_bp)
+    app.register_blueprint(admin_bp)
 
     @app.route('/')
     def index():

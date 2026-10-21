@@ -1,265 +1,367 @@
 ﻿<!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Формирование проектных команд</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/layout.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/screens.css') }}">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Формирование проектных команд</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/layout.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/screens.css') }}">
 </head>
 <body>
 
-<div class="app" id="app">
+    <div class="app" id="app">
 
-  <!-- ========== АВТОРИЗАЦИЯ ========== -->
-  <section id="screen-auth" class="screen active">
-    <div class="auth-box">
-      <h2 id="auth-title">АВТОРИЗАЦИЯ</h2>
+        <!-- ========== АВТОРИЗАЦИЯ ========== -->
+        <section id="screen-auth" class="screen active">
+            <div class="auth-box">
+                <h2 id="auth-title">АВТОРИЗАЦИЯ</h2>
 
-      <div id="auth-login-form">
-        <input type="text" id="login" placeholder="Логин" value="student">
-        <input type="password" id="password" placeholder="Пароль" value="12345">
-        <button class="btn block" onclick="Auth.login()">Войти</button>
-        <div class="auth-links">
-          Нет аккаунта? <a href="#" onclick="Auth.showRegister(); return false;">Зарегистрироваться</a>
-        </div>
-      </div>
+                <div id="auth-login-form">
+                    <input type="text" id="login" placeholder="Логин" value="student">
+                    <input type="password" id="password" placeholder="Пароль" value="12345">
+                    <button class="btn block" onclick="Auth.login()">Войти</button>
+                    <div class="auth-links">
+                        Нет аккаунта? <a href="#" onclick="Auth.showRegister(); return false;">Зарегистрироваться</a>
+                    </div>
+                </div>
 
-      <div id="auth-register-form" class="hidden">
-        <input type="text" id="reg-login" placeholder="Логин">
-        <input type="password" id="reg-password" placeholder="Пароль">
-        <input type="text" id="reg-name" placeholder="ФИО">
-        <select id="reg-role" onchange="Auth.onRegisterRoleChange()">
-          <option value="student">Студент</option>
-          <option value="teacher">Преподаватель</option>
-        </select>
-        <input type="text" id="reg-group" placeholder="Группа (например, ПМИБ – 25)">
-        <button class="btn block" onclick="Auth.register()">Создать аккаунт</button>
-        <div class="auth-links">
-          Уже есть аккаунт? <a href="#" onclick="Auth.showLogin(); return false;">Войти</a>
-        </div>
-      </div>
-
-      <div class="auth-links" style="margin-top:8px">
-        <a href="#" onclick="API.post('/api/auth/logout').then(()=>location.reload()); return false;">
-          Сбросить сессию
-        </a>
-      </div>
-    </div>
-  </section>
-
-  <!-- ========== СТУДЕНТ ========== -->
-  <section id="screen-student" class="screen">
-    <header class="header">
-      <div class="user-info" onclick="Router.toggleDropdown('student-dd')">
-        <span id="student-name">—</span>
-        <div class="avatar">👤</div>
-        <div class="dropdown" id="student-dd">
-          <div onclick="Student.go('profile')">Мой профиль</div>
-          <div onclick="Student.go('project')">Мой проект</div>
-          <div class="dd-sep"></div>
-          <div class="dd-exit" onclick="Auth.logout()">Выйти из профиля</div>
-        </div>
-      </div>
-    </header>
-    <div class="content" id="student-content">
-
-      <div data-page="profile" class="student-page">
-        <div class="card">
-          <h3>Мой профиль</h3>
-          <p><strong>ФИО:</strong> <span id="p-fullname">—</span></p>
-          <p><strong>Группа:</strong> <span id="p-group">—</span></p>
-          <p><strong>Рейтинг:</strong> <span id="p-rating">—</span></p>
-        </div>
-      </div>
-
-      <div data-page="survey" class="student-page hidden">
-        <div class="card survey-wrap">
-          <h2 style="text-align:center;margin-bottom:16px">АНКЕТА</h2>
-          <p style="margin-bottom:12px;color:#555">
-            Расставьте приоритеты: каждой роли — своя цифра от 1 до 5 (1 — самая желаемая).
-          </p>
-          <div id="survey-rows"></div>
-          <button class="btn block" style="margin-top:16px" onclick="Student.submitSurvey()">Отправить</button>
-        </div>
-      </div>
-
-      <div data-page="waiting" class="student-page hidden">
-        <div class="waiting-box">
-          <div class="cat">😴</div>
-          <p>Ожидание формирования команд</p>
-        </div>
-      </div>
-
-      <div data-page="team" class="student-page hidden">
-        <div class="card">
-          <p style="margin-bottom:12px"><strong>Ваша роль:</strong> <span id="my-role">—</span></p>
-          <h3>Ваша команда</h3>
-          <table>
-            <thead><tr><th>ФИО</th><th>Группа</th><th>Роль</th></tr></thead>
-            <tbody id="my-team-body"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div data-page="done" class="student-page hidden">
-        <div class="waiting-box">
-          <div class="cat">🎉</div>
-          <p>Проект завершён!</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ========== ПРЕПОДАВАТЕЛЬ ========== -->
-  <section id="screen-teacher" class="screen">
-    <header class="header">
-      <div class="user-info" onclick="Router.toggleDropdown('teacher-dd')">
-        <span id="teacher-name">—</span>
-        <div class="avatar">👤</div>
-        <div class="dropdown" id="teacher-dd">
-          <div onclick="Teacher.go('mailing')">Новый проект</div>
-          <div onclick="Teacher.showProjectsList()">Мои проекты</div>
-          <div class="dd-sep"></div>
-          <div class="dd-exit" onclick="Auth.logout()">Выйти из профиля</div>
-        </div>
-      </div>
-    </header>
-    <div class="content" id="teacher-content">
-
-      <!-- Создание проекта и рассылка -->
-      <div data-page="mailing" class="teacher-page">
-        <h3>Создание проекта и рассылка анкет</h3>
-        <div class="card">
-          <input type="text" id="project-title" placeholder="Название проекта">
-          <div class="two-col" style="margin-top:10px">
-            <div>
-              <h4>Академические группы</h4>
-              <div class="list-box" id="groups-list"></div>
+                <div id="auth-register-form" class="hidden">
+                    <input type="text" id="reg-login" placeholder="Логин">
+                    <input type="password" id="reg-password" placeholder="Пароль">
+                    <input type="text" id="reg-name" placeholder="ФИО">
+                    <input type="text" id="reg-group" placeholder="Группа (например, ПМИБ – 25)">
+                    <button class="btn block" onclick="Auth.register()">Создать аккаунт</button>
+                    <div class="auth-links">
+                        Уже есть аккаунт? <a href="#" onclick="Auth.showLogin(); return false;">Войти</a>
+                    </div>
+                </div>
             </div>
-            <div>
-              <h4>Студенты выбранных групп</h4>
-              <div class="list-box" id="students-list"></div>
+        </section>
+
+        <!-- ========== СТУДЕНТ ========== -->
+        <section id="screen-student" class="screen">
+            <header class="header">
+                <div class="user-info" onclick="Router.toggleDropdown('student-dd')">
+                    <span id="student-name">—</span>
+                    <div class="avatar">👤</div>
+                    <div class="dropdown" id="student-dd">
+                        <div onclick="Student.go('profile')">Мой профиль</div>
+                        <div onclick="Student.go('project')">Мой проект</div>
+                        <div class="dd-sep"></div>
+                        <div class="dd-exit" onclick="Auth.logout()">Выйти из профиля</div>
+                    </div>
+                </div>
+            </header>
+            <div class="content" id="student-content">
+
+                <div data-page="profile" class="student-page">
+                    <div class="card">
+                        <h3>Мой профиль</h3>
+                        <p><strong>ФИО:</strong> <span id="p-fullname">—</span></p>
+                        <p><strong>Группа:</strong> <span id="p-group">—</span></p>
+                        <p><strong>Рейтинг:</strong> <span id="p-rating">—</span></p>
+                    </div>
+                </div>
+
+                <div data-page="survey" class="student-page hidden">
+                    <div class="card survey-wrap">
+                        <h2 style="text-align:center;margin-bottom:16px">АНКЕТА</h2>
+                        <p style="margin-bottom:12px;color:#555">
+                            Расставьте приоритеты: каждой роли — своя цифра от 1 до 5 (1 — самая желаемая).
+                        </p>
+                        <div id="survey-rows"></div>
+                        <button class="btn block" style="margin-top:16px" onclick="Student.submitSurvey()">Отправить</button>
+                    </div>
+                </div>
+
+                <div data-page="waiting" class="student-page hidden">
+                    <div class="waiting-box">
+                        <div class="cat">😴</div>
+                        <p>Ожидание формирования команд</p>
+                    </div>
+                </div>
+
+                <div data-page="team" class="student-page hidden">
+                    <div class="card">
+                        <p style="margin-bottom:12px"><strong>Ваша роль:</strong> <span id="my-role">—</span></p>
+                        <h3>Ваша команда</h3>
+                        <table>
+                            <thead><tr><th>ФИО</th><th>Группа</th><th>Роль</th></tr></thead>
+                            <tbody id="my-team-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div data-page="done" class="student-page hidden">
+                    <div class="waiting-box">
+                        <div class="cat">🎉</div>
+                        <p>Проект завершён!</p>
+                    </div>
+                </div>
             </div>
-          </div>
-          <button class="btn" style="margin-top:14px" onclick="Teacher.createProject()">Создать проект и продолжить</button>
-        </div>
-      </div>
+        </section>
 
-      <!-- Ограничение ролей -->
-      <div data-page="roles" class="teacher-page hidden">
-        <h3>Ограничение ролей</h3>
-        <div class="two-col">
-          <div class="card"><div id="roles-tree"></div></div>
-          <div class="card">
-            <h4>Роли для <span id="roles-student-name">—</span></h4>
-            <div id="roles-checkboxes"></div>
-          </div>
-        </div>
-        <button class="btn" style="margin-top:14px" onclick="Teacher.finalizeProject()">Подтвердить</button>
-      </div>
+        <!-- ========== ПРЕПОДАВАТЕЛЬ ========== -->
+        <section id="screen-teacher" class="screen">
+            <header class="header">
+                <div class="user-info" onclick="Router.toggleDropdown('teacher-dd')">
+                    <span id="teacher-name">—</span>
+                    <div class="avatar">👤</div>
+                    <div class="dropdown" id="teacher-dd">
+                        <div onclick="Teacher.go('mailing')">Новый проект</div>
+                        <div onclick="Teacher.showProjectsList()">Мои проекты</div>
+                        <div id="admin-menu-item" class="hidden" onclick="Admin.showUsers()">Администрирование</div>
+                        <div class="dd-sep"></div>
+                        <div class="dd-exit" onclick="Auth.logout()">Выйти из профиля</div>
+                    </div>
+                </div>
+            </header>
+            <div class="content" id="teacher-content">
 
-      <!-- Ожидание -->
-      <div data-page="waiting" class="teacher-page hidden">
-        <div class="waiting-box">
-          <div class="cat">😴</div>
-          <p>Ожидание заполнения анкет</p>
-          <p style="margin-top:10px;font-size:14px;color:#666">
-            Заполнено: <span id="surveys-progress">0/0</span>
-          </p>
-          <div style="margin-top:20px;display:flex;gap:10px">
-            <button class="btn secondary" onclick="Teacher.refreshProgress()">Обновить</button>
-            <button class="btn" onclick="Teacher.runDistribution()">Сформировать команды</button>
-          </div>
-        </div>
-      </div>
+                <!-- Создание проекта и рассылка -->
+                <div data-page="mailing" class="teacher-page">
+                    <h3>Создание проекта и рассылка анкет</h3>
+                    <div class="card">
+                        <input type="text" id="project-title" placeholder="Название проекта">
+                        <div class="two-col" style="margin-top:10px">
+                            <div>
+                                <h4>Академические группы</h4>
+                                <div class="list-box" id="groups-list"></div>
+                            </div>
+                            <div>
+                                <h4>Студенты выбранных групп</h4>
+                                <div class="list-box" id="students-list"></div>
+                            </div>
+                        </div>
+                        <button class="btn" style="margin-top:14px" onclick="Teacher.createProject()">Создать проект и продолжить</button>
+                    </div>
+                </div>
 
-      <!-- Утверждение команд (текущий проект) -->
-      <div data-page="approve" class="teacher-page hidden">
-        <h3>Список команд</h3>
-        <div class="two-col">
-          <div class="card"><div id="teams-approve"></div></div>
-          <div class="card">
-            <h4>Нераспределённые студенты</h4>
-            <div id="unassigned-list"></div>
-          </div>
-        </div>
-        <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
-          <button class="btn secondary" onclick="Teacher.exportProject('csv')">Экспорт CSV</button>
-          <button class="btn secondary" onclick="Teacher.exportProject('json')">Экспорт JSON</button>
-          <button class="btn" onclick="Teacher.approveProject()">Утвердить команды</button>
-        </div>
-      </div>
+                <!-- Ограничение ролей -->
+                <div data-page="roles" class="teacher-page hidden">
+                    <h3>Ограничение ролей</h3>
+                    <div class="two-col">
+                        <div class="card"><div id="roles-tree"></div></div>
+                        <div class="card">
+                            <h4>Роли для <span id="roles-student-name">—</span></h4>
+                            <div id="roles-checkboxes"></div>
+                        </div>
+                    </div>
+                    <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
+                        <button class="btn secondary" onclick="Teacher.backToMailing()">← Назад</button>
+                        <button class="btn" onclick="Teacher.finalizeProject()">Подтвердить</button>
+                    </div>
+                </div>
 
-      <!-- Редактор команды -->
-      <div data-page="editor" class="teacher-page hidden">
-        <h3>Команда <span id="editor-team-name">—</span></h3>
-        <div class="card">
-          <table>
-            <thead><tr><th>ФИО</th><th>Группа</th><th>Роль</th></tr></thead>
-            <tbody id="editor-team-body"></tbody>
-          </table>
-        </div>
-        <button class="btn secondary" onclick="Teacher.go('approve')">Назад</button>
-      </div>
+                <!-- Ожидание -->
+                <div data-page="waiting" class="teacher-page hidden">
+                    <div class="waiting-box">
+                        <div class="cat">😴</div>
+                        <p>Ожидание заполнения анкет</p>
+                        <p style="margin-top:10px;font-size:14px;color:#666">
+                            Заполнено: <span id="surveys-progress">0/0</span>
+                        </p>
+                        <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+                            <button class="btn secondary" onclick="Teacher.refreshProgress()">Обновить</button>
+                            <button class="btn" onclick="Teacher.runDistribution()">Сформировать команды</button>
+                        </div>
+                    </div>
+                </div>
 
-      <!-- Финальный экран после утверждения -->
-      <div data-page="teams-final" class="teacher-page hidden">
-        <div class="waiting-box">
-          <div class="cat">✅</div>
-          <p>Команды утверждены</p>
-          <button class="btn" style="margin-top:16px" onclick="Teacher.go('mailing')">Создать новый проект</button>
-        </div>
-      </div>
+                <!-- Просмотр и редактирование команд -->
+                <div data-page="approve" class="teacher-page hidden">
+                    <h3>Формирование команд</h3>
+                    <p style="margin-bottom:10px">
+                        Анкет заполнено: <strong id="surveys-progress-approve">0/0</strong>
+                    </p>
 
-      <!-- Список проектов -->
-      <div data-page="projects" class="teacher-page hidden">
-        <h3>Мои проекты</h3>
-        <div class="card">
-          <div id="projects-list"></div>
-        </div>
-        <button class="btn secondary" onclick="Teacher.go('mailing')">Создать новый проект</button>
-      </div>
+                    <div class="two-col">
+                        <div class="card">
+                            <div style="display:flex;justify-content:space-between;align-items:center">
+                                <h4>Команды</h4>
+                                <button class="btn secondary" style="padding:6px 12px;font-size:13px"
+                                        onclick="Teacher.createEmptyTeam()">
+                                    + Команда
+                                </button>
+                            </div>
+                            <div id="teams-approve"></div>
+                        </div>
+                        <div class="card">
+                            <h4>Запас (нераспределённые)</h4>
+                            <div id="unassigned-list"></div>
+                        </div>
+                    </div>
 
-      <!-- Просмотр проекта -->
-      <div data-page="project-view" class="teacher-page hidden">
-        <h3 id="pv-title">—</h3>
-        <p style="margin-bottom:10px">
-          Статус: <span id="pv-status" style="font-weight:600;color:var(--accent)">—</span>
-        </p>
+                    <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
+                        <button class="btn secondary" onclick="Teacher.go('waiting')">← К ожиданию</button>
+                        <button class="btn secondary" onclick="Teacher.runDistribution()">Пересобрать автоматически</button>
+                        <button class="btn secondary" onclick="Teacher.exportProject('csv')">Экспорт CSV</button>
+                        <button class="btn secondary" onclick="Teacher.exportProject('json')">Экспорт JSON</button>
+                        <button class="btn" onclick="Teacher.approveProject()">Утвердить команды</button>
+                    </div>
+                </div>
 
-        <div class="two-col">
-          <div class="card">
-            <h4>Команды</h4>
-            <div id="pv-teams"></div>
-          </div>
-          <div class="card">
-            <h4>Нераспределённые</h4>
-            <div id="pv-unassigned"></div>
-          </div>
-        </div>
+                <!-- Редактор одной команды -->
+                <div data-page="editor" class="teacher-page hidden">
+                    <h3>Команда: <span id="editor-team-name">—</span></h3>
 
-        <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
-          <button class="btn secondary" onclick="Teacher.go('projects')">← К списку</button>
-          <button class="btn secondary" onclick="Teacher.exportProject('csv')">Экспорт CSV</button>
-          <button class="btn secondary" onclick="Teacher.exportProject('json')">Экспорт JSON</button>
-          <button class="btn" id="pv-approve-btn" onclick="Teacher.approveProject()">Утвердить команды</button>
-        </div>
-      </div>
+                    <div class="card">
+                        <table>
+                            <thead><tr><th>ФИО</th><th>Группа</th><th>Роль</th><th></th></tr></thead>
+                            <tbody id="editor-team-body"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="card" style="margin-top:10px">
+                        <h4>Добавить студента из запаса</h4>
+                        <div id="editor-available"></div>
+                    </div>
+
+                    <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
+                        <button class="btn secondary" onclick="Teacher.go('approve')">← Назад к списку команд</button>
+                        <button class="btn danger" onclick="Teacher.deleteCurrentTeam()">Удалить команду</button>
+                    </div>
+                </div>
+
+                <!-- Финальный экран после утверждения -->
+                <div data-page="teams-final" class="teacher-page hidden">
+                    <div class="waiting-box">
+                        <div class="cat">✅</div>
+                        <p>Команды утверждены</p>
+                        <button class="btn" style="margin-top:16px" onclick="Teacher.go('mailing')">Создать новый проект</button>
+                    </div>
+                </div>
+
+                <!-- Список проектов -->
+                <div data-page="projects" class="teacher-page hidden">
+                    <h3>Мои проекты</h3>
+                    <div class="card">
+                        <div id="projects-list"></div>
+                    </div>
+                    <button class="btn secondary" onclick="Teacher.go('mailing')">Создать новый проект</button>
+                </div>
+
+                <!-- Просмотр проекта -->
+                <div data-page="project-view" class="teacher-page hidden">
+                    <h3 id="pv-title">—</h3>
+                    <p style="margin-bottom:10px">
+                        Статус: <span id="pv-status" style="font-weight:600;color:var(--accent)">—</span>
+                    </p>
+
+                    <div class="two-col">
+                        <div class="card">
+                            <h4>Команды</h4>
+                            <div id="pv-teams"></div>
+                        </div>
+                        <div class="card">
+                            <h4>Нераспределённые</h4>
+                            <div id="pv-unassigned"></div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
+                        <button class="btn secondary" onclick="Teacher.go('projects')">← К списку</button>
+                        <button class="btn" onclick="Teacher.editProjectFromView()">Редактировать команды</button>
+                        <button class="btn secondary" onclick="Teacher.exportProject('csv')">Экспорт CSV</button>
+                        <button class="btn secondary" onclick="Teacher.exportProject('json')">Экспорт JSON</button>
+                        <button class="btn" id="pv-approve-btn" onclick="Teacher.approveProject()">Утвердить команды</button>
+                    </div>
+                </div>
+
+                <!-- Администрирование: список пользователей -->
+                <div data-page="admin-users" class="teacher-page hidden">
+                    <h3>Пользователи</h3>
+
+                    <div class="card" style="margin-bottom:10px">
+                        <input type="text" id="admin-search" placeholder="Поиск по логину или ФИО"
+                               oninput="Admin.filterUsers()">
+                        <label style="display:block;margin-top:6px;font-size:13px">
+                            <input type="checkbox" id="admin-show-teachers" onchange="Admin.filterUsers()">
+                            Показывать преподавателей
+                        </label>
+                    </div>
+
+                    <div class="card">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Логин</th>
+                                    <th>ФИО</th>
+                                    <th>Роль</th>
+                                    <th>Группа</th>
+                                    <th>Рейтинг</th>
+                                    <th>Админ</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-users-body"></tbody>
+                        </table>
+                    </div>
+
+                    <button class="btn secondary" onclick="Teacher.go('mailing')">← В главное меню</button>
+                </div>
+
+                <!-- Администрирование: редактирование пользователя -->
+                <div data-page="admin-user-edit" class="teacher-page hidden">
+                    <h3>Редактирование: <span id="admin-edit-title">—</span></h3>
+
+                    <div class="card" style="max-width:520px">
+                        <p style="margin-bottom:10px">
+                            <strong>Логин:</strong> <span id="admin-edit-login">—</span>
+                        </p>
+
+                        <label style="display:block;margin-bottom:6px;font-size:13px">ФИО</label>
+                        <input type="text" id="admin-edit-name">
+
+                        <label style="display:block;margin-bottom:6px;font-size:13px">Роль</label>
+                        <select id="admin-edit-role" onchange="Admin.onRoleChange()">
+                            <option value="student">Студент</option>
+                            <option value="teacher">Преподаватель</option>
+                        </select>
+
+                        <div id="admin-edit-student-fields">
+                            <label style="display:block;margin-bottom:6px;font-size:13px">Группа</label>
+                            <input type="text" id="admin-edit-group">
+
+                            <label style="display:block;margin-bottom:6px;font-size:13px">Рейтинг (1–5)</label>
+                            <input type="number" id="admin-edit-rating" min="1" max="5">
+                        </div>
+
+                        <div id="admin-edit-admin-fields" class="hidden">
+                            <label style="display:block;margin-bottom:6px;font-size:13px">
+                                <input type="checkbox" id="admin-edit-is-admin">
+                                Права администратора
+                            </label>
+                        </div>
+
+                        <label style="display:block;margin:10px 0 6px;font-size:13px">
+                            Новый пароль (оставьте пустым, чтобы не менять)
+                        </label>
+                        <input type="password" id="admin-edit-password">
+
+                        <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
+                            <button class="btn secondary" onclick="Admin.showUsers()">← Назад</button>
+                            <button class="btn" onclick="Admin.saveUser()">Сохранить</button>
+                            <button class="btn danger" onclick="Admin.deleteUser()">Удалить</button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
 
     </div>
-  </section>
 
-</div>
-
-<script src="{{ url_for('static', filename='js/api.js') }}"></script>
-<script src="{{ url_for('static', filename='js/state.js') }}"></script>
-<script src="{{ url_for('static', filename='js/router.js') }}"></script>
-<script src="{{ url_for('static', filename='js/auth.js') }}"></script>
-<script src="{{ url_for('static', filename='js/student.js') }}"></script>
-<script src="{{ url_for('static', filename='js/teacher.js') }}"></script>
-<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/api.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/state.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/router.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/auth.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/student.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/teacher.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>
