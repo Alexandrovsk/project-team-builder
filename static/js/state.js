@@ -8,5 +8,6 @@ const State = {
   selectedGroups: [],
   selectedStudents: [],
   allowedRoles: {},
-  currentTeamIndex: 0
+  currentTeamIndex: 0,
+  teacherProjects: []
 };

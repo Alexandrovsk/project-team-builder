@@ -1,9 +1,4 @@
-/* =========================================================
-   teacher.js — интерфейс преподавателя
-   ========================================================= */
 const Teacher = {
-
-    /* ---------- ИНИЦИАЛИЗАЦИЯ ---------- */
     _resetMailing: true,
 
     async load() {
@@ -14,13 +9,25 @@ const Teacher = {
     async go(page) {
         document.querySelectorAll('.dropdown').forEach(d => d.classList.remove('show'));
 
+        if (page === 'profile') {
+            this.renderProfileFields();
+            Router.page('#teacher-content', 'profile');
+            return;
+        }
+
         if (page === 'mailing') {
-            // Сбрасываем только при первом заходе (флаг resetMailing)
             if (Teacher._resetMailing) {
                 State.selectedGroups = [];
                 State.selectedStudents = [];
                 State.allowedRoles = {};
                 document.getElementById('project-title').value = '';
+
+                const now = new Date();
+                const month = now.getMonth() + 1;
+                const defaultSemester = (month >= 2 && month <= 7) ? 2 : 1;
+                document.getElementById('project-semester').value = defaultSemester;
+                document.getElementById('project-year').value = now.getFullYear();
+
                 Teacher._resetMailing = false;
             }
             this.renderGroups();
@@ -35,9 +42,71 @@ const Teacher = {
         Router.page('#teacher-content', page);
     },
 
-    /* ============================================================
-       СОЗДАНИЕ ПРОЕКТА
-       ============================================================ */
+    /* ---------- ПРОФИЛЬ ---------- */
+    renderProfileFields() {
+        const u = State.user;
+        document.getElementById('t-uid').textContent = u.uid;
+        document.getElementById('t-login').textContent = u.login;
+        document.getElementById('t-fullname').textContent = u.full_name;
+    },
+
+    editField(field) {
+        document.getElementById('t-profile-edit-box').classList.remove('hidden');
+        document.getElementById('t-profile-password-box').classList.add('hidden');
+        document.getElementById('t-profile-edit-field').textContent =
+            field === 'login' ? 'логин' : 'ФИО';
+        const input = document.getElementById('t-profile-edit-input');
+        input.value = field === 'login' ? State.user.login : State.user.full_name;
+        input.dataset.field = field;
+    },
+
+    cancelEdit() {
+        document.getElementById('t-profile-edit-box').classList.add('hidden');
+    },
+
+    async saveField() {
+        const input = document.getElementById('t-profile-edit-input');
+        const field = input.dataset.field;
+        const payload = {};
+        payload[field] = input.value.trim();
+
+        try {
+            State.user = await API.patch('/api/auth/profile', payload);
+            this.renderProfileFields();
+            this.cancelEdit();
+        } catch (e) { alert(e.message); }
+    },
+
+    showChangePassword() {
+        document.getElementById('t-profile-password-box').classList.remove('hidden');
+        document.getElementById('t-profile-edit-box').classList.add('hidden');
+    },
+
+    cancelPassword() {
+        document.getElementById('t-profile-password-box').classList.add('hidden');
+    },
+
+    async savePassword() {
+        const oldP = document.getElementById('t-pw-old').value;
+        const newP = document.getElementById('t-pw-new').value;
+        const newP2 = document.getElementById('t-pw-new2').value;
+
+        if (newP !== newP2) { alert('Пароли не совпадают'); return; }
+        if (newP.length < 6) { alert('Пароль должен быть не короче 6 символов'); return; }
+
+        try {
+            await API.post('/api/auth/change-password', {
+                old_password: oldP, new_password: newP
+            });
+            alert('Пароль изменён');
+            this.cancelPassword();
+            document.getElementById('t-pw-old').value = '';
+            document.getElementById('t-pw-new').value = '';
+            document.getElementById('t-pw-new2').value = '';
+        } catch (e) { alert(e.message); }
+    },
+
+    /* ---------- СОЗДАНИЕ ПРОЕКТА ---------- */
     renderGroups() {
         const box = document.getElementById('groups-list');
         box.innerHTML = '';
@@ -91,12 +160,19 @@ const Teacher = {
 
     async createProject() {
         const title = document.getElementById('project-title').value.trim();
+        const semester = parseInt(document.getElementById('project-semester').value);
+        const year = parseInt(document.getElementById('project-year').value);
+
         if (!title) { alert('Введите название проекта'); return; }
         if (!State.selectedStudents.length) { alert('Выберите хотя бы одного студента'); return; }
+        if (!semester || ![1, 2].includes(semester)) { alert('Укажите семестр'); return; }
+        if (!year || year < 2000 || year > 2100) { alert('Укажите корректный год'); return; }
 
         try {
             const res = await API.post('/api/projects', {
                 title: title,
+                semester: semester,
+                year: year,
                 studentIds: State.selectedStudents,
                 allowedRoles: State.allowedRoles
             });
@@ -105,9 +181,7 @@ const Teacher = {
         } catch (e) { alert(e.message); }
     },
 
-    /* ============================================================
-       ОГРАНИЧЕНИЕ РОЛЕЙ
-       ============================================================ */
+    /* ---------- ОГРАНИЧЕНИЕ РОЛЕЙ ---------- */
     renderRolesTree() {
         const box = document.getElementById('roles-tree');
         box.innerHTML = '';
@@ -160,32 +234,28 @@ const Teacher = {
     },
 
     async backToMailing() {
-        // Вернуться к экрану создания проекта.
-        // Выбранные группы и студенты уже сохранены в State,
-        // при возврате на mailing они восстановятся в renderGroups/renderStudents.
         this.go('mailing');
     },
 
-    /* ============================================================
-       ОЖИДАНИЕ АНКЕТ
-       ============================================================ */
+    /* ---------- ОЖИДАНИЕ ---------- */
     async refreshProgress() {
         if (!State.currentProjectId) { this.go('mailing'); return; }
         try {
             const st = await API.get(`/api/projects/${State.currentProjectId}/state`);
             const el = document.getElementById('surveys-progress');
             if (el) el.textContent = `${st.surveysCount}/${st.studentsCount}`;
+            const el2 = document.getElementById('surveys-progress-approve');
+            if (el2) el2.textContent = `${st.surveysCount}/${st.studentsCount}`;
+            checkNotifications();
         } catch (e) { /* игнорируем */ }
     },
 
     async runDistribution() {
         if (!State.currentProjectId) return;
         try {
-            // Первый запрос без force
             try {
                 await API.post(`/api/projects/${State.currentProjectId}/distribute`, {});
             } catch (err) {
-                // Если сервер вернул needConfirm — спросим
                 const msg = String(err.message || '');
                 if (msg.includes('уже сформированы') || msg.toLowerCase().includes('already')) {
                     if (!confirm('Команды уже есть. Пересобрать их автоматически? Текущее распределение будет потеряно.')) {
@@ -200,22 +270,19 @@ const Teacher = {
         } catch (e) { alert(e.message); }
     },
 
-    /* ============================================================
-       ПРОСМОТР И РЕДАКТИРОВАНИЕ КОМАНД
-       ============================================================ */
+    /* ---------- УТВЕРЖДЕНИЕ КОМАНД ---------- */
     async loadProjectState() {
         State.teacherState = await API.get(`/api/projects/${State.currentProjectId}/state`);
+        checkNotifications(); // после захода в проект непрочитанные анкеты сбрасываются
     },
 
     renderApprove() {
         const st = State.teacherState;
         if (!st) return;
 
-        // Прогресс анкет
-        const prog = document.getElementById('surveys-progress');
+        const prog = document.getElementById('surveys-progress-approve');
         if (prog) prog.textContent = `${st.surveysCount}/${st.studentsCount}`;
 
-        // Список команд
         const tbox = document.getElementById('teams-approve');
         tbox.innerHTML = '';
         if (!st.teams.length) {
@@ -231,7 +298,6 @@ const Teacher = {
             });
         }
 
-        // Запас (нераспределённые)
         const ubox = document.getElementById('unassigned-list');
         ubox.innerHTML = '';
         if (!st.unassigned.length) {
@@ -259,7 +325,6 @@ const Teacher = {
     },
 
     async assignToTeam(student) {
-        // Покажем выбор команды
         const st = State.teacherState;
         if (!st.teams.length) {
             alert('Сначала создайте хотя бы одну команду');
@@ -299,7 +364,6 @@ const Teacher = {
 
         document.getElementById('editor-team-name').textContent = team.name;
 
-        // Участники команды
         const tbody = document.getElementById('editor-team-body');
         tbody.innerHTML = '';
         team.members.forEach(m => {
@@ -322,7 +386,6 @@ const Teacher = {
             tbody.appendChild(tr);
         });
 
-        // Доступные из запаса
         const avail = document.getElementById('editor-available');
         avail.innerHTML = '';
         if (!st.unassigned.length) {
@@ -393,9 +456,6 @@ const Teacher = {
         } catch (e) { alert(e.message); }
     },
 
-    /* ============================================================
-       УТВЕРЖДЕНИЕ И СНЯТИЕ С УТВЕРЖДЕНИЯ
-       ============================================================ */
     async approveProject() {
         if (!State.currentProjectId) return;
         try {
@@ -406,54 +466,87 @@ const Teacher = {
         } catch (e) { alert(e.message); }
     },
 
-    /* ============================================================
-       ЭКСПОРТ
-       ============================================================ */
     exportProject(format) {
         if (!State.currentProjectId) { alert('Проект не выбран'); return; }
         window.open(`/api/projects/${State.currentProjectId}/export?format=${format}`, '_blank');
     },
 
-    /* ============================================================
-       СПИСОК ПРОЕКТОВ
-       ============================================================ */
+    /* ---------- СПИСОК ПРОЕКТОВ ---------- */
     async showProjectsList() {
         document.querySelectorAll('.dropdown').forEach(d => d.classList.remove('show'));
+
         try {
-            const projects = await API.get('/api/projects/my');
-            Teacher.renderProjectsList(projects);
-            Router.page('#teacher-content', 'projects');
-        } catch (e) { alert(e.message); }
+            State.teacherProjects = await API.get('/api/projects/my');
+        } catch (e) { alert(e.message); return; }
+
+        this.renderProjectsList();
+        Router.page('#teacher-content', 'projects');
     },
 
     renderProjectsList(projects) {
+        if (projects) State.teacherProjects = projects;
+
+        const all = State.teacherProjects || [];
         const box = document.getElementById('projects-list');
         box.innerHTML = '';
-        if (!projects.length) {
+
+        const yearSelect = document.getElementById('projects-filter-year');
+        if (yearSelect) {
+            const current = yearSelect.value;
+            const years = [...new Set(all.map(p => p.year).filter(Boolean))].sort((a, b) => b - a);
+            yearSelect.innerHTML = '<option value="">Все</option>' +
+                years.map(y => `<option value="${y}">${y}</option>`).join('');
+            if (current && years.includes(parseInt(current))) yearSelect.value = current;
+        }
+
+        if (!all.length) {
             box.innerHTML = '<p style="padding:10px;color:#888">У вас пока нет проектов</p>';
             return;
         }
+
+        const q = (document.getElementById('projects-search')?.value || '').trim().toLowerCase();
+        const fStatus = document.getElementById('projects-filter-status')?.value || '';
+        const fYear = document.getElementById('projects-filter-year')?.value || '';
+        const fSem = document.getElementById('projects-filter-semester')?.value || '';
+
         const labels = {
             waiting: 'Ожидание анкет',
             moderation: 'На модерации',
             approved: 'Утверждён',
             finished: 'Завершён'
         };
-        projects.forEach(p => {
+
+        const filtered = all.filter(p => {
+            if (fStatus && p.status !== fStatus) return false;
+            if (fYear && String(p.year) !== String(fYear)) return false;
+            if (fSem && String(p.semester) !== String(fSem)) return false;
+            if (q) {
+                const hay = `${p.title} ${p.id}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        if (!filtered.length) {
+            box.innerHTML = '<p style="padding:10px;color:#888">По фильтрам ничего не найдено</p>';
+            return;
+        }
+
+        filtered.forEach(p => {
             const div = document.createElement('div');
             div.className = 'team-row';
+            const meta = `${p.semester}-й семестр, ${p.year}`;
             div.innerHTML = `
         <span><strong>${p.title}</strong>
-          <span style="color:#888;margin-left:8px">#${p.id}</span></span>
+          <span style="color:#888;margin-left:8px">#${p.id}</span>
+          <br><small style="color:#888">${meta}</small></span>
         <span style="color:var(--accent)">${labels[p.status] || p.status} ▸</span>`;
             div.onclick = () => Teacher.openProject(p.id);
             box.appendChild(div);
         });
     },
 
-    /* ============================================================
-       ПРОСМОТР ПРОЕКТА
-       ============================================================ */
+    /* ---------- ПРОСМОТР ПРОЕКТА ---------- */
     async openProject(pid) {
         State.currentProjectId = pid;
         try {
@@ -468,6 +561,12 @@ const Teacher = {
         if (!st) return;
 
         document.getElementById('pv-title').textContent = st.project.title;
+
+        const metaEl = document.getElementById('pv-meta');
+        if (metaEl) {
+            metaEl.textContent = `${st.project.semester}-й семестр, ${st.project.year}`;
+        }
+
         const labels = {
             waiting: 'Ожидание анкет',
             moderation: 'На модерации',
@@ -477,7 +576,6 @@ const Teacher = {
         document.getElementById('pv-status').textContent =
             labels[st.project.status] || st.project.status;
 
-        // Команды
         const tbox = document.getElementById('pv-teams');
         tbox.innerHTML = '';
         if (!st.teams.length) {
@@ -497,7 +595,6 @@ const Teacher = {
             });
         }
 
-        // Нераспределённые
         const ubox = document.getElementById('pv-unassigned');
         ubox.innerHTML = '';
         if (!st.unassigned.length) {
@@ -511,7 +608,6 @@ const Teacher = {
             });
         }
 
-        // Кнопка утверждения
         const btn = document.getElementById('pv-approve-btn');
         if (st.project.status === 'approved' || st.project.status === 'finished') {
             btn.textContent = 'Проект утверждён';
@@ -526,9 +622,6 @@ const Teacher = {
         }
     },
 
-    /* ============================================================
-       КНОПКА «РЕДАКТИРОВАТЬ» на карточке проекта
-       ============================================================ */
     async editProjectFromView() {
         await this.loadProjectState();
         this.go('approve');

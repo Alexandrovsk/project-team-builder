@@ -3,14 +3,17 @@ from models import db, User
 from auth import hash_password
 
 app = create_app()
+
 with app.app_context():
     if User.query.count() > 0:
         print('[seed] Пользователи уже есть.')
         exit(0)
 
     db.session.add(User(
+        uid=User.generate_uid(),
         login='teacher', password_hash=hash_password('12345'),
-        role='teacher', full_name='Гаврилова Юлия Сергеевна'
+        role='teacher', full_name='Гаврилова Юлия Сергеевна',
+        is_admin=True
     ))
 
     students = [
@@ -27,9 +30,10 @@ with app.app_context():
     ]
     for login, name, group, rating in students:
         db.session.add(User(
+            uid=User.generate_uid(),
             login=login, password_hash=hash_password('12345'),
             role='student', full_name=name, group_name=group, rating=rating
         ))
 
     db.session.commit()
-    print('[seed] Готово: teacher/12345, student/12345, stud2..stud10/12345')
+    print('[seed] Готово: teacher/12345 (админ), student/12345, stud2..stud10/12345')

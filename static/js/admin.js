@@ -2,7 +2,6 @@
     users: [],
     currentUserId: null,
 
-    /* Показать список пользователей */
     async showUsers() {
         document.querySelectorAll('.dropdown').forEach(d => d.classList.remove('show'));
         try {
@@ -12,7 +11,6 @@
         } catch (e) { alert(e.message); }
     },
 
-    /* Отрисовка таблицы */
     renderUsers() {
         const tbody = document.getElementById('admin-users-body');
         tbody.innerHTML = '';
@@ -24,11 +22,12 @@
             if (!showTeachers && u.role === 'teacher') return false;
             if (!q) return true;
             return u.login.toLowerCase().includes(q)
-                || u.full_name.toLowerCase().includes(q);
+                || u.full_name.toLowerCase().includes(q)
+                || (u.uid && u.uid.toLowerCase().includes(q));
         });
 
         if (!filtered.length) {
-            tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#888">Никого не найдено</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#888">Никого не найдено</td></tr>';
             return;
         }
 
@@ -36,6 +35,9 @@
             const tr = document.createElement('tr');
             tr.innerHTML = `
         <td>${u.id}</td>
+        <td style="font-family:monospace;font-size:11px" title="${u.uid}">
+          ${u.uid.substring(0, 8)}…
+        </td>
         <td>${u.login}</td>
         <td>${u.full_name}</td>
         <td>${u.role === 'teacher' ? 'Преподаватель' : 'Студент'}</td>
@@ -52,13 +54,13 @@
 
     filterUsers() { this.renderUsers(); },
 
-    /* Открыть редактирование */
     editUser(id) {
         const u = this.users.find(x => x.id === id);
         if (!u) return;
         this.currentUserId = id;
 
         document.getElementById('admin-edit-title').textContent = u.full_name;
+        document.getElementById('admin-edit-uid').textContent = u.uid;
         document.getElementById('admin-edit-login').textContent = u.login;
         document.getElementById('admin-edit-name').value = u.full_name;
         document.getElementById('admin-edit-role').value = u.role;
@@ -79,7 +81,6 @@
             .classList.toggle('hidden', role !== 'teacher');
     },
 
-    /* Сохранить изменения */
     async saveUser() {
         const id = this.currentUserId;
         if (!id) return;
@@ -105,7 +106,6 @@
         } catch (e) { alert(e.message); }
     },
 
-    /* Удалить пользователя */
     async deleteUser() {
         const id = this.currentUserId;
         if (!id) return;

@@ -1,6 +1,7 @@
-from flask_sqlalchemy import SQLAlchemy
+﻿from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime
 import json
+import secrets
 
 db = SQLAlchemy()
 
@@ -8,6 +9,7 @@ db = SQLAlchemy()
 class User(db.Model):
     __tablename__ = 'users'
     id = db.Column(db.Integer, primary_key=True)
+    uid = db.Column(db.String(30), unique=True, nullable=False)
     login = db.Column(db.String(64), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(16), nullable=False)
@@ -18,11 +20,23 @@ class User(db.Model):
 
     def to_dict(self):
         return {
-            'id': self.id, 'login': self.login, 'role': self.role,
-            'full_name': self.full_name, 'group_name': self.group_name,
+            'id': self.id,
+            'uid': self.uid,
+            'login': self.login,
+            'role': self.role,
+            'full_name': self.full_name,
+            'group_name': self.group_name,
             'rating': self.rating,
             'is_admin': self.is_admin,
         }
+
+    @staticmethod
+    def generate_uid():
+        """30-символьный уникальный идентификатор."""
+        while True:
+            candidate = secrets.token_hex(15)  # ровно 30 символов
+            if not User.query.filter_by(uid=candidate).first():
+                return candidate
 
 
 class Project(db.Model):
@@ -30,12 +44,24 @@ class Project(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(255), nullable=False)
     teacher_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    semester = db.Column(db.Integer, nullable=False, default=1)     # 1 или 2
+    year = db.Column(db.Integer, nullable=False, default=2026)
     status = db.Column(db.String(16), default='waiting')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     participants = db.relationship('ProjectStudent', backref='project', cascade='all, delete-orphan')
     teams = db.relationship('Team', backref='project', cascade='all, delete-orphan')
 
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'title': self.title,
+            'teacher_id': self.teacher_id,
+            'semester': self.semester,
+            'year': self.year,
+            'status': self.status,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+        }
 
 class ProjectStudent(db.Model):
     __tablename__ = 'project_students'
@@ -58,6 +84,7 @@ class Survey(db.Model):
     student_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     priorities = db.Column(db.Text, nullable=False)
     submitted_at = db.Column(db.DateTime, default=datetime.utcnow)
+    is_read = db.Column(db.Boolean, default=False, nullable=False)
 
     __table_args__ = (db.UniqueConstraint('project_id', 'student_id'),)
 
