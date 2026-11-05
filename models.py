@@ -44,7 +44,7 @@ class Project(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(255), nullable=False)
     teacher_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    semester = db.Column(db.Integer, nullable=False, default=1)     # 1 или 2
+    semester = db.Column(db.Integer, nullable=False, default=1)
     year = db.Column(db.Integer, nullable=False, default=2026)
     status = db.Column(db.String(16), default='waiting')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -62,6 +62,7 @@ class Project(db.Model):
             'status': self.status,
             'created_at': self.created_at.isoformat() if self.created_at else None,
         }
+
 
 class ProjectStudent(db.Model):
     __tablename__ = 'project_students'
@@ -110,3 +111,24 @@ class TeamMember(db.Model):
 
     student = db.relationship('User')
     __table_args__ = (db.UniqueConstraint('team_id', 'student_id'),)
+
+
+class Notification(db.Model):
+    __tablename__ = 'notifications'
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    title = db.Column(db.String(255), nullable=False)
+    message = db.Column(db.Text, nullable=False)
+    is_read = db.Column(db.Boolean, default=False, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    user = db.relationship('User', backref='notifications')
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'title': self.title,
+            'message': self.message,
+            'is_read': self.is_read,
+            'created_at': self.created_at.strftime('%d.%m.%Y %H:%M')
+        }

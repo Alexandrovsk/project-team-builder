@@ -15,9 +15,25 @@ const Student = {
         if (section === 'project') {
             await this.load();
             const p = State.project;
-            if (!p) { Router.page('#student-content', 'waiting'); return; }
-            if (!p.survey) { this.renderSurvey(p); Router.page('#student-content', 'survey'); return; }
-            if (!p.myTeam) { Router.page('#student-content', 'waiting'); return; }
+            if (!p) {
+                Router.page('#student-content', 'waiting');
+                return;
+            }
+
+            // Если анкета не заполнена — показываем форму
+            if (!p.survey) {
+                this.renderSurvey(p);
+                Router.page('#student-content', 'survey');
+                return;
+            }
+
+            // Если анкета есть, но команды нет — показываем ожидание
+            if (!p.myTeam) {
+                Router.page('#student-content', 'waiting');
+                return;
+            }
+
+            // Если команда есть — показываем состав
             this.renderTeam(p.myTeam);
             Router.page('#student-content', 'team');
             return;
@@ -37,8 +53,7 @@ const Student = {
     editField(field) {
         document.getElementById('profile-edit-box').classList.remove('hidden');
         document.getElementById('profile-password-box').classList.add('hidden');
-        document.getElementById('profile-edit-field').textContent =
-            field === 'login' ? 'логин' : 'ФИО';
+        document.getElementById('profile-edit-field').textContent = field === 'login' ? 'логин' : 'ФИО';
         const input = document.getElementById('profile-edit-input');
         input.value = field === 'login' ? State.user.login : State.user.full_name;
         input.dataset.field = field;
@@ -53,7 +68,6 @@ const Student = {
         const field = input.dataset.field;
         const payload = {};
         payload[field] = input.value.trim();
-
         try {
             State.user = await API.patch('/api/auth/profile', payload);
             this.renderProfileFields();
@@ -94,6 +108,7 @@ const Student = {
     renderSurvey(project) {
         const box = document.getElementById('survey-rows');
         box.innerHTML = '';
+
         const hint = document.createElement('p');
         hint.id = 'survey-hint';
         hint.style.cssText = 'font-size:13px;color:#c0392b;margin-bottom:10px;display:none;';
@@ -107,7 +122,8 @@ const Student = {
             row.className = 'survey-row';
             const savedPriority = saved.indexOf(role) >= 0 ? saved.indexOf(role) + 1 : '';
             row.innerHTML = `<span>${role}</span>
-        <input type="number" min="1" max="${allowed.length}" id="pr-${i}" value="${savedPriority}">`;
+                <input type="number" min="1" max="${allowed.length}" id="pr-${i}" value="${savedPriority}">`;
+
             const input = row.querySelector('input');
             input.addEventListener('input', () => Student.validate(allowed.length));
             box.appendChild(row);
@@ -121,6 +137,7 @@ const Student = {
         const sendBtn = document.querySelector('[data-page="survey"] .btn.block');
         const hint = document.getElementById('survey-hint');
         const values = inputs.map(i => i.value.trim());
+
         const seen = {}, dup = {};
         values.filter(v => v).forEach(v => { if (seen[v]) dup[v] = true; seen[v] = true; });
 
@@ -150,8 +167,10 @@ const Student = {
     async submitSurvey() {
         const inputs = [...document.querySelectorAll('#survey-rows input')];
         const values = inputs.map(i => parseInt(i.value.trim()));
-        const roles = State.roles.filter(r =>
-            (State.project.survey_allowed || State.roles).includes(r));
+
+        // Формируем приоритеты на основе доступных ролей
+        const allowed = State.project.survey_allowed || State.roles;
+        const roles = State.roles.filter(r => allowed.includes(r));
 
         const priorities = roles
             .map((r, i) => ({ role: r, p: values[i] }))
@@ -165,6 +184,7 @@ const Student = {
         } catch (e) { alert(e.message); }
     },
 
+    /* ---------- КОМАНДА ---------- */
     renderTeam(team) {
         document.getElementById('my-role').textContent = team.role;
         const tbody = document.getElementById('my-team-body');

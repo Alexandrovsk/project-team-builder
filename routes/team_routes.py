@@ -1,5 +1,5 @@
 from flask import Blueprint, request, jsonify, g
-from models import db, Team, TeamMember, Project, ProjectStudent, User
+from models import db, Team, TeamMember, Project, ProjectStudent, User, Notification
 from auth import role_required
 
 bp = Blueprint('teams', __name__, url_prefix='/api/projects/<int:pid>/teams')
@@ -44,9 +44,11 @@ def delete_team(pid, tid):
 @bp.post('/<int:tid>/members')
 @role_required('teacher')
 def add_member(pid, tid):
-    """Добавить студента в команду (перенос из нераспределённых или из другой команды)."""
-    if not _check(pid):
+    """Добавить студента в команду."""
+    project = _check(pid)
+    if not project:
         return jsonify({'error': 'Проект не найден'}), 404
+    
     t = Team.query.filter_by(id=tid, project_id=pid).first()
     if not t:
         return jsonify({'error': 'Команда не найдена'}), 404
@@ -57,12 +59,10 @@ def add_member(pid, tid):
     if not sid:
         return jsonify({'error': 'Не указан студент'}), 400
 
-    # Студент должен быть в рассылке проекта
     ps = ProjectStudent.query.filter_by(project_id=pid, student_id=sid).first()
     if not ps:
         return jsonify({'error': 'Студент не участвует в проекте'}), 400
 
-    # Если уже в другой команде этого проекта — удалим оттуда
     old = TeamMember.query.join(Team).filter(
         Team.project_id == pid,
         TeamMember.student_id == sid
@@ -72,6 +72,14 @@ def add_member(pid, tid):
         db.session.flush()
 
     db.session.add(TeamMember(team_id=tid, student_id=sid, role=role))
+    
+    # Уведомление студенту
+    db.session.add(Notification(
+        user_id=sid,
+        title='Вы в команде!',
+        message=f'Преподаватель добавил вас в команду проекта «{project.title}» с ролью «{role}».'
+    ))
+    
     db.session.commit()
     return jsonify({'ok': True})
 
@@ -93,12 +101,24 @@ def remove_member(pid, tid, sid):
 @role_required('teacher')
 def change_role(pid, tid, sid):
     """Сменить роль участника."""
-    if not _check(pid):
+    project = _check(pid)
+    if not project:
         return jsonify({'error': 'Проект не найден'}), 404
+    
     d = request.get_json() or {}
+    new_role = d.get('role')
     tm = TeamMember.query.filter_by(team_id=tid, student_id=sid).first()
     if not tm:
         return jsonify({'error': 'Участник не найден'}), 404
-    tm.role = d.get('role')
+    
+    tm.role = new_role
+    
+    # Уведомление студенту о смене роли
+    db.session.add(Notification(
+        user_id=sid,
+        title='Смена роли',
+        message=f'В проекте «{project.title}» ваша роль изменена на «{new_role}».'
+    ))
+    
     db.session.commit()
     return jsonify({'ok': True})
