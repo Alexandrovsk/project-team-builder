@@ -1,10 +1,10 @@
-const Notifications = {
+п»їconst Notifications = {
     async check() {
         if (!State.user) return;
         try {
             const data = await API.get('/api/projects/notifications');
 
-            // Определяем, какая иконка сейчас на экране (студент или препод)
+            // РћРїСЂРµРґРµР»СЏРµРј, РєР°РєР°СЏ РёРєРѕРЅРєР° СЃРµР№С‡Р°СЃ РЅР° СЌРєСЂР°РЅРµ (СЃС‚СѓРґРµРЅС‚ РёР»Рё РїСЂРµРїРѕРґ)
             const badgeId = State.user.role === 'student' ? 'student-notify-badge' : 'teacher-notify-badge';
             const badge = document.getElementById(badgeId);
 
@@ -17,7 +17,7 @@ const Notifications = {
                 }
             }
         } catch (e) {
-            console.error('Ошибка проверки уведомлений:', e);
+            console.error('РћС€РёР±РєР° РїСЂРѕРІРµСЂРєРё СѓРІРµРґРѕРјР»РµРЅРёР№:', e);
         }
     },
 
@@ -28,11 +28,11 @@ const Notifications = {
             list.innerHTML = '';
 
             if (!data.list.length) {
-                list.innerHTML = '<p style="padding:20px;text-align:center;color:#888">Уведомлений пока нет</p>';
+                list.innerHTML = '<p style="padding:20px;text-align:center;color:#888">РЈРІРµРґРѕРјР»РµРЅРёР№ РїРѕРєР° РЅРµС‚</p>';
             } else {
                 data.list.forEach(n => {
                     const div = document.createElement('div');
-                    // Если уведомление непрочитанное — подсвечиваем фоном
+                    // Р•СЃР»Рё СѓРІРµРґРѕРјР»РµРЅРёРµ РЅРµРїСЂРѕС‡РёС‚Р°РЅРЅРѕРµ вЂ” РїРѕРґСЃРІРµС‡РёРІР°РµРј С„РѕРЅРѕРј
                     div.className = `notify-item ${n.is_read ? '' : 'unread'}`;
                     div.innerHTML = `
                         <div class="notify-title">${n.title}</div>
@@ -44,31 +44,31 @@ const Notifications = {
             }
             document.getElementById('notifications-modal').classList.remove('hidden');
 
-            // После открытия окна сразу помечаем все как прочитанные (счетчик исчезнет)
-            // Но сами плашки в списке останутся, пока пользователь не закроет окно.
+            // РџРѕСЃР»Рµ РѕС‚РєСЂС‹С‚РёСЏ РѕРєРЅР° СЃСЂР°Р·Сѓ РїРѕРјРµС‡Р°РµРј РІСЃРµ РєР°Рє РїСЂРѕС‡РёС‚Р°РЅРЅС‹Рµ (СЃС‡РµС‚С‡РёРє РёСЃС‡РµР·РЅРµС‚)
+            // РќРѕ СЃР°РјРё РїР»Р°С€РєРё РІ СЃРїРёСЃРєРµ РѕСЃС‚Р°РЅСѓС‚СЃСЏ, РїРѕРєР° РїРѕР»СЊР·РѕРІР°С‚РµР»СЊ РЅРµ Р·Р°РєСЂРѕРµС‚ РѕРєРЅРѕ.
             await this.markReadSilent();
 
         } catch (e) {
-            alert('Ошибка загрузки уведомлений: ' + e.message);
+            alert('РћС€РёР±РєР° Р·Р°РіСЂСѓР·РєРё СѓРІРµРґРѕРјР»РµРЅРёР№: ' + e.message);
         }
     },
 
     async markRead() {
         try {
             await API.post('/api/projects/notifications/read', {});
-            this.check(); // Обновить счетчик на колокольчике
+            this.check(); // РћР±РЅРѕРІРёС‚СЊ СЃС‡РµС‚С‡РёРє РЅР° РєРѕР»РѕРєРѕР»СЊС‡РёРєРµ
             document.getElementById('notifications-modal').classList.add('hidden');
         } catch (e) { alert(e.message); }
     },
 
-    // Тихое прочтение при открытии окна (чтобы счетчик исчез, но список остался на экране)
+    // РўРёС…РѕРµ РїСЂРѕС‡С‚РµРЅРёРµ РїСЂРё РѕС‚РєСЂС‹С‚РёРё РѕРєРЅР° (С‡С‚РѕР±С‹ СЃС‡РµС‚С‡РёРє РёСЃС‡РµР·, РЅРѕ СЃРїРёСЃРѕРє РѕСЃС‚Р°Р»СЃСЏ РЅР° СЌРєСЂР°РЅРµ)
     async markReadSilent() {
         try {
             await API.post('/api/projects/notifications/read', {});
             this.check();
-        } catch (e) { /* игнорируем */ }
+        } catch (e) { /* РёРіРЅРѕСЂРёСЂСѓРµРј */ }
     }
 };
 
-// Запускаем проверку уведомлений каждые 15 секунд
+// Р—Р°РїСѓСЃРєР°РµРј РїСЂРѕРІРµСЂРєСѓ СѓРІРµРґРѕРјР»РµРЅРёР№ РєР°Р¶РґС‹Рµ 15 СЃРµРєСѓРЅРґ
 setInterval(() => Notifications.check(), 15000);

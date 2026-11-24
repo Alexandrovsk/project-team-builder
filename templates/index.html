@@ -265,24 +265,22 @@
                             <h3 id="pe-title" style="margin:0">—</h3>
                             <div id="pe-meta" style="color:#666; font-size:14px">—</div>
                         </div>
-                        <div style="display:flex; gap:10px">
+                        <div style="display:flex; gap:10px; flex-wrap:wrap;">
                             <button class="btn secondary" onclick="Teacher.showProjectsList()">← К списку</button>
                             <button class="btn" onclick="Teacher.openAddStudentsModal()">+ Добавить студентов</button>
+                            <button class="btn btn-warning" id="btn-archive-project" onclick="Teacher.openArchiveModal()" style="background:#e67e22; color:white; display:none;">Перенести в историю</button>
                         </div>
                     </div>
 
                     <div class="two-col">
                         <div class="card">
-                            <div style="display:flex;justify-content:space-between;align-items:center">
-                                <h4>Команды</h4>
-                                <button class="btn secondary" style="padding:6px 12px;font-size:13px"
-                                        onclick="Teacher.createEmptyTeam()">
-                                    + Команда
-                                </button>
-                            </div>
-                            <div id="teams-approve"></div>
+                            <h4>Состав команды</h4>
+                            <table id="single-team-table" style="margin-top:10px;">
+                                <thead><tr><th>ФИО</th><th>Группа</th><th>Роль</th><th></th></tr></thead>
+                                <tbody id="single-team-body"></tbody>
+                            </table>
                             <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
-                                <button class="btn secondary" onclick="Teacher.runDistribution()">Сформировать команды</button>
+                                <button class="btn secondary" onclick="Teacher.runDistribution()">Сформировать команду</button>
                                 <button class="btn secondary" onclick="Teacher.exportProject('csv')">Экспорт CSV</button>
                                 <button class="btn secondary" onclick="Teacher.exportProject('json')">Экспорт JSON</button>
                                 <button class="btn" onclick="Teacher.approveProject()">Утвердить</button>
@@ -293,27 +291,11 @@
                             <div id="unassigned-list"></div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Редактор одной команды -->
-                <div data-page="editor" class="teacher-page hidden">
-                    <h3>Команда: <span id="editor-team-name">—</span></h3>
-
-                    <div class="card">
-                        <table>
-                            <thead><tr><th>ФИО</th><th>Группа</th><th>Роль</th><th></th></tr></thead>
-                            <tbody id="editor-team-body"></tbody>
-                        </table>
-                    </div>
-
-                    <div class="card" style="margin-top:10px">
-                        <h4>Добавить студента из запаса</h4>
-                        <div id="editor-available"></div>
-                    </div>
-
-                    <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
-                        <button class="btn secondary" onclick="Teacher.go('project-editor')">← Назад к списку команд</button>
-                        <button class="btn danger" onclick="Teacher.deleteCurrentTeam()">Удалить команду</button>
+                    <!-- Блок истории проекта -->
+                    <div id="project-history-block" class="card" style="margin-top:20px; display:none; background:#f9f9f9; border:1px solid #ddd;">
+                        <h4>Журнал (История проекта)</h4>
+                        <div id="history-list" style="margin-top:10px;"></div>
                     </div>
                 </div>
 
@@ -428,6 +410,27 @@
             <div style="display:flex; gap:10px; margin-top:16px; justify-content:flex-end">
                 <button class="btn secondary" onclick="Teacher.closeProjectCreateModal()">Отмена</button>
                 <button class="btn" onclick="Teacher.createEmptyProject()">Создать</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно: перенос проекта в историю -->
+    <div id="archive-modal" class="modal-overlay hidden">
+        <div class="modal-box">
+            <h3>Перенос проекта</h3>
+            <p style="font-size:13px; color:#555; margin-bottom:12px;">
+                Текущие команды будут сохранены в журнал истории. Проект начнется заново с чистого листа.
+            </p>
+            <label style="font-size:12px">Новый семестр</label>
+            <select id="archive-semester" style="margin-bottom:10px;">
+                <option value="1">1 семестр</option>
+                <option value="2">2 семестр</option>
+            </select>
+            <label style="font-size:12px">Новый год</label>
+            <input type="number" id="archive-year" style="margin-bottom:10px;">
+            <div style="display:flex; gap:10px; margin-top:16px; justify-content:flex-end">
+                <button class="btn secondary" onclick="Teacher.closeArchiveModal()">Отмена</button>
+                <button class="btn" onclick="Teacher.confirmArchive()">Перенести</button>
             </div>
         </div>
     </div>

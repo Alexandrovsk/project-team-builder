@@ -64,6 +64,28 @@ class Project(db.Model):
         }
 
 
+class ProjectHistory(db.Model):
+    __tablename__ = 'project_history'
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id'), nullable=False)
+    semester = db.Column(db.Integer, nullable=False)
+    year = db.Column(db.Integer, nullable=False)
+    # Снимок данных (команды, участники, роли) в формате JSON
+    snapshot_data = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    project = db.relationship('Project', backref='history')
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'semester': self.semester,
+            'year': self.year,
+            'created_at': self.created_at.strftime('%d.%m.%Y %H:%M'),
+            'teams': json.loads(self.snapshot_data) if self.snapshot_data else []
+        }
+
+
 class ProjectStudent(db.Model):
     __tablename__ = 'project_students'
     id = db.Column(db.Integer, primary_key=True)

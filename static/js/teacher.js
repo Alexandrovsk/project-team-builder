@@ -30,12 +30,6 @@ const Teacher = {
             return;
         }
 
-        if (page === 'editor') {
-            this.renderEditor();
-            Router.page('#teacher-content', 'editor');
-            return;
-        }
-
         Router.page('#teacher-content', page);
     },
 
@@ -221,29 +215,39 @@ const Teacher = {
         if (typeof Notifications !== 'undefined') Notifications.check();
     },
 
+    /* ============================================================
+       ОТРИСОВКА ПРОЕКТА (ОДНА КОМАНДА)
+       ============================================================ */
     renderProjectEditor() {
         const st = State.teacherState;
         if (!st) return;
         document.getElementById('pe-title').textContent = st.project.title;
         document.getElementById('pe-meta').textContent = `${st.project.semester}-й семестр, ${st.project.year}`;
 
-        const tbox = document.getElementById('teams-approve');
-        tbox.innerHTML = '';
-        if (!st.teams.length) {
-            tbox.innerHTML = '<p style="padding:10px;color:#888">Команд пока нет. Сформируйте автоматически или создайте вручную.</p>';
+        // Отрисовка единственной команды
+        const tbody = document.getElementById('single-team-body');
+        tbody.innerHTML = '';
+
+        if (!st.teams || st.teams.length === 0 || st.teams[0].members.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#888;padding:10px;">Команда пока пуста. Сформируйте её автоматически или добавьте студентов из запаса.</td></tr>';
         } else {
-            st.teams.forEach((t, i) => {
-                const div = document.createElement('div');
-                div.className = 'team-row';
-                div.innerHTML = `<span><strong>${t.name}</strong></span><span style="color:#888">${t.members.length} чел. ▸</span>`;
-                div.onclick = () => Teacher.openEditor(i);
-                tbox.appendChild(div);
+            const team = st.teams[0];
+            team.members.forEach(m => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${m.full_name}</td>
+                    <td>${m.group_name || '—'}</td>
+                    <td><select data-role-for="${m.id}" style="margin:0;padding:4px 8px">${State.roles.map(r => `<option ${r === m.role ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
+                    <td><button class="btn danger" style="padding:4px 10px;font-size:12px" onclick="Teacher.removeFromTeam(${m.id})">Убрать</button></td>`;
+                tr.querySelector(`[data-role-for="${m.id}"]`).onchange = e => { Teacher.changeRole(m.id, e.target.value); };
+                tbody.appendChild(tr);
             });
         }
 
+        // Отрисовка запаса
         const ubox = document.getElementById('unassigned-list');
         ubox.innerHTML = '';
-        if (!st.unassigned.length) {
+        if (!st.unassigned || st.unassigned.length === 0) {
             ubox.innerHTML = '<p style="padding:10px;color:#888">Все распределены</p>';
         } else {
             st.unassigned.forEach(s => {
@@ -254,8 +258,97 @@ const Teacher = {
                 ubox.appendChild(div);
             });
         }
+
+        // Кнопка архивации (Перенести)
+        const btnArchive = document.getElementById('btn-archive-project');
+        if (btnArchive) {
+            if (st.project.status === 'approved' || st.project.status === 'moderation') {
+                btnArchive.style.display = 'inline-block';
+            } else {
+                btnArchive.style.display = 'none';
+            }
+        }
+
+        // Загрузка истории
+        this.loadProjectHistory(st.project.id);
     },
 
+    /* ============================================================
+       ИСТОРИЯ ПРОЕКТА (ПЕРЕНОС)
+       ============================================================ */
+    openArchiveModal() {
+        const now = new Date();
+        const currentSem = State.teacherState.project.semester;
+        const currentYear = State.teacherState.project.year;
+
+        // Предлагаем следующий семестр и год
+        let nextSem = currentSem === 1 ? 2 : 1;
+        let nextYear = currentSem === 1 ? currentYear : currentYear + 1;
+
+        document.getElementById('archive-semester').value = nextSem;
+        document.getElementById('archive-year').value = nextYear;
+        document.getElementById('archive-modal').classList.remove('hidden');
+    },
+
+    closeArchiveModal() {
+        document.getElementById('archive-modal').classList.add('hidden');
+    },
+
+    async confirmArchive() {
+        const semester = parseInt(document.getElementById('archive-semester').value);
+        const year = parseInt(document.getElementById('archive-year').value);
+
+        if (!year || year < 2000 || year > 2100) { alert('Некорректный год'); return; }
+
+        try {
+            await API.post(`/api/projects/${State.currentProjectId}/archive_and_continue`, { semester, year });
+            this.closeArchiveModal();
+            alert('Проект успешно перенесен в новый семестр!');
+            await this.loadProjectState();
+            this.renderProjectEditor();
+        } catch (e) {
+            alert('Ошибка переноса: ' + e.message);
+        }
+    },
+
+    async loadProjectHistory(pid) {
+        try {
+            const history = await API.get(`/api/projects/${pid}/history`);
+            const block = document.getElementById('project-history-block');
+            const list = document.getElementById('history-list');
+
+            if (!history || history.length === 0) {
+                block.style.display = 'none';
+                return;
+            }
+
+            block.style.display = 'block';
+            list.innerHTML = history.map(h => `
+                <div style="border: 1px solid #ddd; padding: 12px; margin-bottom: 10px; border-radius: 6px; background: white;">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+                        <strong style="color:#2c3e50;">${h.semester}-й семестр, ${h.year} г.</strong>
+                        <span style="color:gray; font-size:12px;">Сохранено: ${h.created_at}</span>
+                    </div>
+                    <div style="display:flex; flex-wrap:wrap; gap:15px;">
+                        ${h.teams.map(t => `
+                            <div style="min-width:200px; background:#f4f6f8; padding:8px; border-radius:4px;">
+                                <strong style="font-size:13px; color:#333;">${t.name}</strong>
+                                <ul style="margin:5px 0 0 15px; padding:0; font-size:12px; color:#555;">
+                                    ${t.members.map(m => `<li>${m.full_name} <span style="color:#888;">(${m.role})</span></li>`).join('')}
+                                </ul>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+        } catch (e) {
+            console.error('Ошибка загрузки истории:', e);
+        }
+    },
+
+    /* ============================================================
+       ДОБАВЛЕНИЕ СТУДЕНТОВ И РАБОТА С СОСТАВОМ
+       ============================================================ */
     openAddStudentsModal() {
         this._addedStudentIds = [];
         const groupsBox = document.getElementById('add-st-groups');
@@ -325,14 +418,6 @@ const Teacher = {
         } catch (e) { alert(e.message); }
     },
 
-    async createEmptyTeam() {
-        try {
-            await API.post(`/api/projects/${State.currentProjectId}/teams`, {});
-            await this.loadProjectState();
-            this.renderProjectEditor();
-        } catch (e) { alert(e.message); }
-    },
-
     async runDistribution() {
         if (!State.currentProjectId) return;
         try {
@@ -341,7 +426,7 @@ const Teacher = {
             } catch (err) {
                 const msg = String(err.message || '');
                 if (msg.includes('уже сформированы') || msg.toLowerCase().includes('already')) {
-                    if (!confirm('Команды уже есть. Пересобрать? Текущее распределение будет потеряно.')) return;
+                    if (!confirm('Команда уже сформирована. Пересобрать? Текущее распределение будет потеряно.')) return;
                     await API.post(`/api/projects/${State.currentProjectId}/distribute?force=1`, {});
                 } else { throw err; }
             }
@@ -352,12 +437,11 @@ const Teacher = {
 
     async assignToTeam(student) {
         const st = State.teacherState;
-        if (!st.teams.length) { alert('Сначала создайте хотя бы одну команду'); return; }
-        const names = st.teams.map((t, i) => `${i + 1}. ${t.name}`).join('\n');
-        const choice = prompt(`В какую команду добавить ${student.full_name}?\nВведите номер:\n${names}`);
-        const idx = parseInt(choice) - 1;
-        if (isNaN(idx) || idx < 0 || idx >= st.teams.length) return;
-        const team = st.teams[idx];
+        if (!st.teams || st.teams.length === 0) {
+            alert('Сначала сформируйте команду кнопкой "Сформировать команду"');
+            return;
+        }
+        const team = st.teams[0];
         const role = prompt(`Роль для ${student.full_name}?\nДоступно: ${State.roles.join(', ')}`, 'Разработчик');
         if (!role || !State.roles.includes(role)) return;
         try {
@@ -367,47 +451,9 @@ const Teacher = {
         } catch (e) { alert(e.message); }
     },
 
-    openEditor(i) {
-        State.currentTeamIndex = i;
-        this.go('editor');
-    },
-
-    renderEditor() {
-        const st = State.teacherState;
-        if (!st || !st.teams[State.currentTeamIndex]) { this.go('project-editor'); return; }
-        const team = st.teams[State.currentTeamIndex];
-        document.getElementById('editor-team-name').textContent = team.name;
-        const tbody = document.getElementById('editor-team-body');
-        tbody.innerHTML = '';
-        team.members.forEach(m => {
-            const tr = document.createElement('tr');
-            tr.innerHTML = `
-                <td>${m.full_name}</td>
-                <td>${m.group_name || '—'}</td>
-                <td><select data-role-for="${m.id}" style="margin:0;padding:4px 8px">${State.roles.map(r => `<option ${r === m.role ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
-                <td><button class="btn danger" style="padding:4px 10px;font-size:12px" onclick="Teacher.removeFromTeam(${m.id})">Убрать</button></td>`;
-            tr.querySelector(`[data-role-for="${m.id}"]`).onchange = e => { Teacher.changeRole(m.id, e.target.value); };
-            tbody.appendChild(tr);
-        });
-
-        const avail = document.getElementById('editor-available');
-        avail.innerHTML = '';
-        if (!st.unassigned.length) {
-            avail.innerHTML = '<p style="color:#888">В запасе никого нет</p>';
-        } else {
-            st.unassigned.forEach(s => {
-                const div = document.createElement('div');
-                div.className = 'list-item';
-                div.innerHTML = `<span>${s.full_name} <small style="color:#888">(${s.group_name || '—'})</small></span><span style="color:var(--accent);font-size:12px">добавить ▸</span>`;
-                div.onclick = () => Teacher.addToCurrentTeam(s);
-                avail.appendChild(div);
-            });
-        }
-    },
-
     async changeRole(studentId, role) {
         const st = State.teacherState;
-        const team = st.teams[State.currentTeamIndex];
+        const team = st.teams[0];
         try {
             await API.patch(`/api/projects/${State.currentProjectId}/teams/${team.id}/members/${studentId}`, { role: role });
             await this.loadProjectState();
@@ -416,34 +462,11 @@ const Teacher = {
 
     async removeFromTeam(studentId) {
         const st = State.teacherState;
-        const team = st.teams[State.currentTeamIndex];
+        const team = st.teams[0];
         try {
             await API.del(`/api/projects/${State.currentProjectId}/teams/${team.id}/members/${studentId}`);
             await this.loadProjectState();
-            this.renderEditor();
-        } catch (e) { alert(e.message); }
-    },
-
-    async addToCurrentTeam(student) {
-        const st = State.teacherState;
-        const team = st.teams[State.currentTeamIndex];
-        const role = prompt(`Роль для ${student.full_name}?\nДоступно: ${State.roles.join(', ')}`, 'Разработчик');
-        if (!role || !State.roles.includes(role)) return;
-        try {
-            await API.post(`/api/projects/${State.currentProjectId}/teams/${team.id}/members`, { studentId: student.id, role: role });
-            await this.loadProjectState();
-            this.renderEditor();
-        } catch (e) { alert(e.message); }
-    },
-
-    async deleteCurrentTeam() {
-        if (!confirm('Удалить команду? Все её участники вернутся в запас.')) return;
-        const st = State.teacherState;
-        const team = st.teams[State.currentTeamIndex];
-        try {
-            await API.del(`/api/projects/${State.currentProjectId}/teams/${team.id}`);
-            await this.loadProjectState();
-            this.go('project-editor');
+            this.renderProjectEditor();
         } catch (e) { alert(e.message); }
     },
 

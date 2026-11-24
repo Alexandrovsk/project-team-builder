@@ -13,15 +13,16 @@ def _check(pid):
 @bp.post('')
 @role_required('teacher')
 def create_team(pid):
-    """Создать новую пустую команду."""
+    """Создать основную команду проекта (только одну)."""
     if not _check(pid):
         return jsonify({'error': 'Проект не найден'}), 404
-    d = request.get_json() or {}
-    name = (d.get('name') or '').strip()
-    if not name:
-        count = Team.query.filter_by(project_id=pid).count()
-        name = f'Команда {count + 1}'
-    t = Team(project_id=pid, name=name)
+    
+    # Проверяем, есть ли уже команда в этом проекте
+    existing_team = Team.query.filter_by(project_id=pid).first()
+    if existing_team:
+        return jsonify({'error': 'В проекте уже есть команда. Можно создать только одну.'}), 400
+        
+    t = Team(project_id=pid, name='Основная команда')
     db.session.add(t)
     db.session.commit()
     return jsonify({'id': t.id, 'name': t.name})
@@ -30,12 +31,15 @@ def create_team(pid):
 @bp.delete('/<int:tid>')
 @role_required('teacher')
 def delete_team(pid, tid):
-    """Удалить команду целиком."""
+    """Удалить команду целиком (очистить состав)."""
     if not _check(pid):
         return jsonify({'error': 'Проект не найден'}), 404
     t = Team.query.filter_by(id=tid, project_id=pid).first()
     if not t:
         return jsonify({'error': 'Команда не найдена'}), 404
+        
+    # Сначала удаляем участников, чтобы не нарушать ForeignKey в PostgreSQL
+    TeamMember.query.filter_by(team_id=t.id).delete()
     db.session.delete(t)
     db.session.commit()
     return jsonify({'ok': True})
@@ -63,15 +67,20 @@ def add_member(pid, tid):
     if not ps:
         return jsonify({'error': 'Студент не участвует в проекте'}), 400
 
-    old = TeamMember.query.join(Team).filter(
-        Team.project_id == pid,
-        TeamMember.student_id == sid
-    ).first()
+    # Если студент уже в этой команде (меняем роль)
+    old = TeamMember.query.filter_by(team_id=tid, student_id=sid).first()
     if old:
-        db.session.delete(old)
-        db.session.flush()
-
-    db.session.add(TeamMember(team_id=tid, student_id=sid, role=role))
+        old.role = role
+    else:
+        # Проверяем, не в другой ли он команде (на всякий случай, хотя команда одна)
+        old_any = TeamMember.query.join(Team).filter(
+            Team.project_id == pid,
+            TeamMember.student_id == sid
+        ).first()
+        if old_any:
+            db.session.delete(old_any)
+            db.session.flush()
+        db.session.add(TeamMember(team_id=tid, student_id=sid, role=role))
     
     # Уведомление студенту
     db.session.add(Notification(

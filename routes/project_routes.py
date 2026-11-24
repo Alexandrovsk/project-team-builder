@@ -1,5 +1,5 @@
 ﻿from flask import Blueprint, request, jsonify, g
-from models import db, User, Project, ProjectStudent, Survey, Team, TeamMember, Notification
+from models import db, User, Project, ProjectStudent, Survey, Team, TeamMember, Notification, ProjectHistory
 from auth import auth_required, role_required
 from algorithm import distribute
 import json
@@ -279,7 +279,7 @@ def run_distribution(pid):
     existing = Team.query.filter_by(project_id=pid).count()
     force = request.args.get('force') == '1'
     if existing > 0 and not force:
-        return jsonify({'error': 'Команды уже сформированы', 'needConfirm': True}), 409
+        return jsonify({'error': 'Команда уже сформирована', 'needConfirm': True}), 409
 
     parts = ProjectStudent.query.filter_by(project_id=pid).all()
     students = [{
@@ -291,19 +291,26 @@ def run_distribution(pid):
 
     teams, unassigned = distribute(students, surveys, allowed, team_size=3)
 
-    Team.query.filter_by(project_id=pid).delete()
-    db.session.flush()
-    for i, team in enumerate(teams, 1):
-        t = Team(project_id=pid, name=f'Команда {i}')
-        db.session.add(t)
+    # Находим или создаем ОДНУ команду
+    team_obj = Team.query.filter_by(project_id=pid).first()
+    if not team_obj:
+        team_obj = Team(project_id=pid, name='Основная команда')
+        db.session.add(team_obj)
         db.session.flush()
-        for m in team:
-            db.session.add(TeamMember(team_id=t.id, student_id=m['id'], role=m['role']))
+    else:
+        # Если команда уже есть, очищаем её старый состав
+        TeamMember.query.filter_by(team_id=team_obj.id).delete()
+        db.session.flush()
+
+    # Заполняем новую команду (teams[0] — это наш единственный список)
+    if teams and teams[0]:
+        for m in teams[0]:
+            db.session.add(TeamMember(team_id=team_obj.id, student_id=m['id'], role=m['role']))
             # Уведомление студенту
             db.session.add(Notification(
                 user_id=m['id'],
                 title='Вы в команде!',
-                message=f'Преподаватель сформировал команды в проекте «{p.title}». Ваша роль: {m["role"]}.'
+                message=f'Преподаватель сформировал команду в проекте «{p.title}». Ваша роль: {m["role"]}.'
             ))
 
     p.status = 'moderation'
@@ -354,7 +361,7 @@ def approve(pid):
     
     p.status = 'approved'
     
-    # Уведомляем всех участников команд
+    # Уведомляем всех участников команды
     teams = Team.query.filter_by(project_id=pid).all()
     for t in teams:
         members = TeamMember.query.filter_by(team_id=t.id).all()
@@ -396,3 +403,66 @@ def export_project(pid):
             headers={'Content-Disposition': f'attachment; filename=project_{pid}.csv'}
         )
     return jsonify(data)
+
+@bp.post('/<int:pid>/archive_and_continue')
+@role_required('teacher')
+def archive_and_continue(pid):
+    p = Project.query.filter_by(id=pid, teacher_id=g.user.id).first()
+    if not p:
+        return jsonify({'error': 'Проект не найден'}), 404
+
+    d = request.get_json() or {}
+    new_semester = d.get('semester')
+    new_year = d.get('year')
+
+    if not new_semester or not new_year:
+        return jsonify({'error': 'Укажите новый семестр и год'}), 400
+
+    # 1. Формируем снимок текущих команд
+    teams_snapshot = []
+    current_teams = Team.query.filter_by(project_id=pid).all()
+    for t in current_teams:
+        members = []
+        for m in TeamMember.query.filter_by(team_id=t.id).all():
+            members.append({
+                'full_name': m.student.full_name,
+                'group_name': m.student.group_name,
+                'role': m.role
+            })
+        teams_snapshot.append({
+            'name': t.name,
+            'members': members
+        })
+
+    # 2. Сохраняем в историю
+    history_entry = ProjectHistory(
+        project_id=p.id,
+        semester=p.semester,  # записываем старый семестр
+        year=p.year,          # записываем старый год
+        snapshot_data=json.dumps(teams_snapshot, ensure_ascii=False)
+    )
+    db.session.add(history_entry)
+
+    # 3. Очищаем текущие команды (сначала участников, чтобы не нарушать ForeignKey в PostgreSQL)
+    for t in current_teams:
+        TeamMember.query.filter_by(team_id=t.id).delete()
+    Team.query.filter_by(project_id=pid).delete()
+
+    # 4. Обновляем семестр и год у проекта
+    p.semester = int(new_semester)
+    p.year = int(new_year)
+    p.status = 'waiting'  # Сбрасываем статус в 'Ожидание'
+
+    db.session.commit()
+
+    return jsonify({'ok': True, 'message': 'Проект успешно перенесен в новый семестр'})
+
+@bp.get('/<int:pid>/history')
+@role_required('teacher')
+def get_project_history(pid):
+    p = Project.query.filter_by(id=pid, teacher_id=g.user.id).first()
+    if not p:
+        return jsonify({'error': 'Проект не найден'}), 404
+    
+    history = ProjectHistory.query.filter_by(project_id=pid).order_by(ProjectHistory.created_at.desc()).all()
+    return jsonify([h.to_dict() for h in history])

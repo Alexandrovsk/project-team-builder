@@ -5,7 +5,7 @@ class Config:
 
     # По умолчанию — PostgreSQL.
     # Для отката на SQLite: 
-    #SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL', 'sqlite:///team-builder.db')
+    # SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL', 'sqlite:///team-builder.db')
     SQLALCHEMY_DATABASE_URI = os.environ.get(
         'DATABASE_URL',
         'postgresql+psycopg2://postgres:postgre@localhost:5432/teambuilder'
