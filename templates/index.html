@@ -53,7 +53,8 @@
                         <div class="avatar">👤</div>
                         <div class="dropdown" id="student-dd">
                             <div onclick="Student.go('profile')">Мой профиль</div>
-                            <div onclick="Student.go('project')" id="student-dd-project">Мой проект</div>
+                            <div onclick="Student.go('project')" id="student-dd-project">Текущий проект</div>
+                            <div onclick="Student.go('projects-list')">История проектов</div>
                             <div class="dd-sep"></div>
                             <div class="dd-exit" onclick="Auth.logout()">Выйти из профиля</div>
                         </div>
@@ -93,6 +94,28 @@
                             <span id="p-rating">—</span>
                         </p>
 
+                        <div style="margin-top:20px; border-top:1px solid #eee; padding-top:15px;">
+                            <h4 style="margin-bottom:10px;">Контакты для связи</h4>
+
+                            <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+                                <label style="width:100px; font-size:14px; color:#555;">Телефон:</label>
+                                <input type="text" id="p-contact-phone" placeholder="+7 (999) 123-45-67" style="margin:0; flex:1;">
+                                <button class="btn secondary" style="padding:6px 12px; font-size:12px;" onclick="Student.saveContact('contact_phone', 'p-contact-phone')">Сохранить</button>
+                            </div>
+
+                            <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+                                <label style="width:100px; font-size:14px; color:#555;">Почта:</label>
+                                <input type="email" id="p-contact-email" placeholder="example@mail.ru" style="margin:0; flex:1;">
+                                <button class="btn secondary" style="padding:6px 12px; font-size:12px;" onclick="Student.saveContact('contact_email', 'p-contact-email')">Сохранить</button>
+                            </div>
+
+                            <div style="display:flex; align-items:center; gap:10px;">
+                                <label style="width:100px; font-size:14px; color:#555;">Соцсеть:</label>
+                                <input type="text" id="p-contact-social" placeholder="vk.com/id12345 или @telegram" style="margin:0; flex:1;">
+                                <button class="btn secondary" style="padding:6px 12px; font-size:12px;" onclick="Student.saveContact('contact_social', 'p-contact-social')">Сохранить</button>
+                            </div>
+                        </div>
+
                         <div style="margin-top:14px">
                             <button class="btn secondary" onclick="Student.showChangePassword()">Сменить пароль</button>
                         </div>
@@ -119,6 +142,13 @@
                     </div>
                 </div>
 
+                <div data-page="projects-list" class="student-page hidden">
+                    <div class="card" style="max-width:800px; margin:0 auto;">
+                        <h3>История проектов</h3>
+                        <div id="student-projects-list" style="margin-top:15px;"></div>
+                    </div>
+                </div>
+
                 <div data-page="survey" class="student-page hidden">
                     <div class="card survey-wrap">
                         <h2 style="text-align:center;margin-bottom:16px">АНКЕТА</h2>
@@ -137,12 +167,24 @@
                     </div>
                 </div>
 
+                <!-- ОБНОВЛЕННЫЙ БЛОК КОМАНДЫ -->
                 <div data-page="team" class="student-page hidden">
                     <div class="card">
+                        <div style="margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #eee;">
+                            <h3 id="my-project-title" style="margin: 0; color: #2c3e50;">Название проекта</h3>
+                            <div id="my-project-meta" style="color: #666; font-size: 14px; margin-top: 4px;">—</div>
+                        </div>
                         <p style="margin-bottom:12px"><strong>Ваша роль:</strong> <span id="my-role">—</span></p>
                         <h3>Ваша команда</h3>
                         <table>
-                            <thead><tr><th>ФИО</th><th>Группа</th><th>Роль</th></tr></thead>
+                            <thead>
+                                <tr>
+                                    <th>ФИО</th>
+                                    <th>Группа</th>
+                                    <th>Роль</th>
+                                    <th>Контакты</th>
+                                </tr>
+                            </thead>
                             <tbody id="my-team-body"></tbody>
                         </table>
                     </div>
@@ -276,7 +318,15 @@
                         <div class="card">
                             <h4>Состав команды</h4>
                             <table id="single-team-table" style="margin-top:10px;">
-                                <thead><tr><th>ФИО</th><th>Группа</th><th>Роль</th><th></th></tr></thead>
+                                <thead>
+                                    <tr>
+                                        <th>ФИО</th>
+                                        <th>Группа</th>
+                                        <th>Роль</th>
+                                        <th>Контакты</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
                                 <tbody id="single-team-body"></tbody>
                             </table>
                             <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">

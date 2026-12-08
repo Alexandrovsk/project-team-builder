@@ -18,6 +18,11 @@ class User(db.Model):
     rating = db.Column(db.Integer, default=3)
     is_admin = db.Column(db.Boolean, default=False, nullable=False)
 
+    # Контакты для связи
+    contact_phone = db.Column(db.String(30))
+    contact_email = db.Column(db.String(120))
+    contact_social = db.Column(db.String(255))  # Ссылка на ВК, Telegram и т.д.
+
     def to_dict(self):
         return {
             'id': self.id,
@@ -28,6 +33,9 @@ class User(db.Model):
             'group_name': self.group_name,
             'rating': self.rating,
             'is_admin': self.is_admin,
+            'contact_phone': self.contact_phone,
+            'contact_email': self.contact_email,
+            'contact_social': self.contact_social,
         }
 
     @staticmethod

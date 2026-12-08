@@ -123,6 +123,16 @@ def update_profile():
         if new_group:
             u.group_name = new_group
 
+    # --- НОВЫЕ ПОЛЯ: КОНТАКТЫ ---
+    if 'contact_phone' in d:
+        u.contact_phone = (d.get('contact_phone') or '').strip() or None
+        
+    if 'contact_email' in d:
+        u.contact_email = (d.get('contact_email') or '').strip() or None
+        
+    if 'contact_social' in d:
+        u.contact_social = (d.get('contact_social') or '').strip() or None
+
     db.session.commit()
     return jsonify(u.to_dict())
 

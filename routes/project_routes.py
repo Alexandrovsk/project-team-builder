@@ -37,7 +37,10 @@ def my_project():
             'role': team_member.role,
             'members': [{
                 'id': m.student.id, 'full_name': m.student.full_name,
-                'group_name': m.student.group_name, 'role': m.role
+                'group_name': m.student.group_name, 'role': m.role,
+                'contact_phone': m.student.contact_phone,
+                'contact_email': m.student.contact_email,
+                'contact_social': m.student.contact_social
             } for m in members]
         }
 
@@ -52,6 +55,50 @@ def my_project():
         'survey_allowed': ps_rec.allowed_list() if ps_rec else None,
         'myTeam': my_team
     })
+
+@bp.get('/my/history')
+@auth_required
+def my_history():
+    """Все проекты, в которых участвовал студент (текущие и прошлые)."""
+    if g.user.role == 'teacher':
+        return jsonify([])
+    
+    ps_list = ProjectStudent.query.filter_by(student_id=g.user.id).all()
+    project_ids = [ps.project_id for ps in ps_list]
+    
+    projects = Project.query.filter(Project.id.in_(project_ids)).order_by(Project.year.desc(), Project.semester.desc()).all()
+    
+    result = []
+    for p in projects:
+        tm = TeamMember.query.join(Team).filter(
+            Team.project_id == p.id, TeamMember.student_id == g.user.id
+        ).first()
+        
+        my_team = None
+        if tm:
+            members = TeamMember.query.filter_by(team_id=tm.team_id).all()
+            my_team = {
+                'name': tm.team.name,
+                'role': tm.role,
+                'members': [{
+                    'id': m.student.id, 'full_name': m.student.full_name,
+                    'group_name': m.student.group_name, 'role': m.role,
+                    'contact_phone': m.student.contact_phone,
+                    'contact_email': m.student.contact_email,
+                    'contact_social': m.student.contact_social
+                } for m in members]
+            }
+            
+        result.append({
+            'id': p.id,
+            'title': p.title,
+            'status': p.status,
+            'semester': p.semester,
+            'year': p.year,
+            'myTeam': my_team
+        })
+        
+    return jsonify(result)
 
 @bp.get('/notifications')
 @auth_required
@@ -111,7 +158,10 @@ def dashboard():
                 'id': ps.student.id,
                 'full_name': ps.student.full_name,
                 'group_name': ps.student.group_name,
-                'role': tm.role if tm else 'В запасе'
+                'role': tm.role if tm else 'В запасе',
+                'contact_phone': ps.student.contact_phone,
+                'contact_email': ps.student.contact_email,
+                'contact_social': ps.student.contact_social
             })
         result.append({
             'id': p.id,
@@ -331,14 +381,20 @@ def state(pid):
     for t in Team.query.filter_by(project_id=pid).order_by(Team.id).all():
         members = [{
             'id': m.student.id, 'full_name': m.student.full_name,
-            'group_name': m.student.group_name, 'role': m.role
+            'group_name': m.student.group_name, 'role': m.role,
+            'contact_phone': m.student.contact_phone,
+            'contact_email': m.student.contact_email,
+            'contact_social': m.student.contact_social
         } for m in TeamMember.query.filter_by(team_id=t.id).order_by(TeamMember.id).all()]
         teams.append({'id': t.id, 'name': t.name, 'members': members})
 
     all_participants = [{
         'id': x.student.id, 'full_name': x.student.full_name,
         'group_name': x.student.group_name, 'rating': x.student.rating or 3,
-        'hasSurvey': Survey.query.filter_by(project_id=pid, student_id=x.student.id).first() is not None
+        'hasSurvey': Survey.query.filter_by(project_id=pid, student_id=x.student.id).first() is not None,
+        'contact_phone': x.student.contact_phone,
+        'contact_email': x.student.contact_email,
+        'contact_social': x.student.contact_social
     } for x in ProjectStudent.query.filter_by(project_id=pid).all()]
 
     assigned_ids = {m.student_id for m in TeamMember.query.join(Team).filter(Team.project_id == pid).all()}
@@ -390,12 +446,15 @@ def export_project(pid):
         for m in TeamMember.query.filter_by(team_id=t.id).order_by(TeamMember.id).all():
             data.append({
                 'team': t.name, 'full_name': m.student.full_name,
-                'group': m.student.group_name, 'role': m.role
+                'group': m.student.group_name, 'role': m.role,
+                'phone': m.student.contact_phone or '',
+                'email': m.student.contact_email or '',
+                'social': m.student.contact_social or ''
             })
 
     if fmt == 'csv':
         buf = io.StringIO()
-        w = csv.DictWriter(buf, fieldnames=['team', 'full_name', 'group', 'role'])
+        w = csv.DictWriter(buf, fieldnames=['team', 'full_name', 'group', 'role', 'phone', 'email', 'social'])
         w.writeheader(); w.writerows(data)
         return Response(
             '\ufeff' + buf.getvalue(),
@@ -427,7 +486,10 @@ def archive_and_continue(pid):
             members.append({
                 'full_name': m.student.full_name,
                 'group_name': m.student.group_name,
-                'role': m.role
+                'role': m.role,
+                'contact_phone': m.student.contact_phone,
+                'contact_email': m.student.contact_email,
+                'contact_social': m.student.contact_social
             })
         teams_snapshot.append({
             'name': t.name,
