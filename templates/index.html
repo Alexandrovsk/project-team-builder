@@ -31,7 +31,7 @@
                     <input type="text" id="reg-login" placeholder="Логин">
                     <input type="password" id="reg-password" placeholder="Пароль">
                     <input type="text" id="reg-name" placeholder="ФИО">
-                    <input type="text" id="reg-group" placeholder="Группа (например, ПМИБ – 25)">
+                    <input type="text" id="reg-group" placeholder="Группа (например, ПМИБ-25)">
                     <button class="btn block" onclick="Auth.register()">Создать аккаунт</button>
                     <div class="auth-links">
                         Уже есть аккаунт? <a href="#" onclick="Auth.showLogin(); return false;">Войти</a>
@@ -44,13 +44,13 @@
         <section id="screen-student" class="screen">
             <header class="header">
                 <div class="user-info">
-                    <button class="btn btn-notify" id="student-notify-btn" onclick="Notifications.show()" style="position:relative; background:transparent; padding:4px; font-size:20px; margin-right:10px;">
-                        🔔
+                    <button class="btn btn-notify" id="student-notify-btn" onclick="Notifications.show()">
+                        Уведомления
                         <span id="student-notify-badge" class="notify-badge hidden">0</span>
                     </button>
-                    <div onclick="Router.toggleDropdown('student-dd')" style="display:flex; align-items:center; gap:10px; cursor:pointer">
+                    <div onclick="Router.toggleDropdown('student-dd')" class="user-info-trigger">
                         <span id="student-name">—</span>
-                        <div class="avatar">👤</div>
+                        <div class="avatar" id="student-avatar">—</div>
                         <div class="dropdown" id="student-dd">
                             <div onclick="Student.go('profile')">Мой профиль</div>
                             <div onclick="Student.go('project')" id="student-dd-project">Текущий проект</div>
@@ -68,20 +68,14 @@
                         <h3>Мой профиль</h3>
 
                         <p style="margin-bottom:8px">
-                            <strong>UID:</strong>
-                            <code id="p-uid" style="background:#eef2f8;padding:2px 6px;border-radius:3px;font-size:13px">—</code>
-                        </p>
-
-                        <p style="margin-bottom:8px">
                             <strong>Логин:</strong>
                             <span id="p-login">—</span>
-                            <a href="#" onclick="Student.editField('login'); return false;" style="margin-left:8px;font-size:13px">Изменить</a>
+                            <a href="#" onclick="Student.editField('login'); return false;" class="inline-link">Изменить</a>
                         </p>
 
                         <p style="margin-bottom:8px">
                             <strong>ФИО:</strong>
                             <span id="p-fullname">—</span>
-                            <a href="#" onclick="Student.editField('full_name'); return false;" style="margin-left:8px;font-size:13px">Изменить</a>
                         </p>
 
                         <p style="margin-bottom:8px">
@@ -94,32 +88,6 @@
                             <span id="p-rating">—</span>
                         </p>
 
-                        <div style="margin-top:20px; border-top:1px solid #eee; padding-top:15px;">
-                            <h4 style="margin-bottom:10px;">Контакты для связи</h4>
-
-                            <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
-                                <label style="width:100px; font-size:14px; color:#555;">Телефон:</label>
-                                <input type="text" id="p-contact-phone" placeholder="+7 (999) 123-45-67" style="margin:0; flex:1;">
-                                <button class="btn secondary" style="padding:6px 12px; font-size:12px;" onclick="Student.saveContact('contact_phone', 'p-contact-phone')">Сохранить</button>
-                            </div>
-
-                            <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
-                                <label style="width:100px; font-size:14px; color:#555;">Почта:</label>
-                                <input type="email" id="p-contact-email" placeholder="example@mail.ru" style="margin:0; flex:1;">
-                                <button class="btn secondary" style="padding:6px 12px; font-size:12px;" onclick="Student.saveContact('contact_email', 'p-contact-email')">Сохранить</button>
-                            </div>
-
-                            <div style="display:flex; align-items:center; gap:10px;">
-                                <label style="width:100px; font-size:14px; color:#555;">Соцсеть:</label>
-                                <input type="text" id="p-contact-social" placeholder="vk.com/id12345 или @telegram" style="margin:0; flex:1;">
-                                <button class="btn secondary" style="padding:6px 12px; font-size:12px;" onclick="Student.saveContact('contact_social', 'p-contact-social')">Сохранить</button>
-                            </div>
-                        </div>
-
-                        <div style="margin-top:14px">
-                            <button class="btn secondary" onclick="Student.showChangePassword()">Сменить пароль</button>
-                        </div>
-
                         <div id="profile-edit-box" class="hidden" style="margin-top:14px">
                             <h4>Изменить <span id="profile-edit-field">—</span></h4>
                             <input type="text" id="profile-edit-input">
@@ -127,6 +95,32 @@
                                 <button class="btn" onclick="Student.saveField()">Сохранить</button>
                                 <button class="btn secondary" onclick="Student.cancelEdit()">Отмена</button>
                             </div>
+                        </div>
+
+                        <div style="margin-top:20px; border-top:1px solid #e5e5e5; padding-top:15px;">
+                            <h4 style="margin-bottom:10px;">Контакты для связи</h4>
+
+                            <div class="contact-row">
+                                <label class="contact-label">Телефон:</label>
+                                <input type="text" id="p-contact-phone" placeholder="+7 (999) 123-45-67" class="contact-input">
+                                <button class="btn secondary btn-sm" onclick="Student.saveContact('contact_phone', 'p-contact-phone')">Сохранить</button>
+                            </div>
+
+                            <div class="contact-row">
+                                <label class="contact-label">Почта:</label>
+                                <input type="email" id="p-contact-email" placeholder="example@mail.ru" class="contact-input">
+                                <button class="btn secondary btn-sm" onclick="Student.saveContact('contact_email', 'p-contact-email')">Сохранить</button>
+                            </div>
+
+                            <div class="contact-row">
+                                <label class="contact-label">Соцсеть:</label>
+                                <input type="text" id="p-contact-social" placeholder="vk.com/id12345 или @telegram" class="contact-input">
+                                <button class="btn secondary btn-sm" onclick="Student.saveContact('contact_social', 'p-contact-social')">Сохранить</button>
+                            </div>
+                        </div>
+
+                        <div style="margin-top:14px">
+                            <button class="btn secondary" onclick="Student.showChangePassword()">Сменить пароль</button>
                         </div>
 
                         <div id="profile-password-box" class="hidden" style="margin-top:14px">
@@ -162,17 +156,16 @@
 
                 <div data-page="waiting" class="student-page hidden">
                     <div class="waiting-box">
-                        <div class="cat">😴</div>
+                        <div class="waiting-mark">...</div>
                         <p>Ожидание формирования команд</p>
                     </div>
                 </div>
 
-                <!-- ОБНОВЛЕННЫЙ БЛОК КОМАНДЫ -->
                 <div data-page="team" class="student-page hidden">
                     <div class="card">
-                        <div style="margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #eee;">
-                            <h3 id="my-project-title" style="margin: 0; color: #2c3e50;">Название проекта</h3>
-                            <div id="my-project-meta" style="color: #666; font-size: 14px; margin-top: 4px;">—</div>
+                        <div style="margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #e5e5e5;">
+                            <h3 id="my-project-title" style="margin: 0;">Название проекта</h3>
+                            <div id="my-project-meta" class="muted-text">—</div>
                         </div>
                         <p style="margin-bottom:12px"><strong>Ваша роль:</strong> <span id="my-role">—</span></p>
                         <h3>Ваша команда</h3>
@@ -192,7 +185,7 @@
 
                 <div data-page="done" class="student-page hidden">
                     <div class="waiting-box">
-                        <div class="cat">🎉</div>
+                        <div class="waiting-mark">OK</div>
                         <p>Проект завершён!</p>
                     </div>
                 </div>
@@ -203,15 +196,16 @@
         <section id="screen-teacher" class="screen">
             <header class="header">
                 <div class="user-info">
-                    <button class="btn btn-notify" id="teacher-notify-btn" onclick="Notifications.show()" style="position:relative; background:transparent; padding:4px; font-size:20px; margin-right:10px;">
-                        🔔
+                    <button class="btn btn-notify" id="teacher-notify-btn" onclick="Notifications.show()">
+                        Уведомления
                         <span id="teacher-notify-badge" class="notify-badge hidden">0</span>
                     </button>
-                    <div onclick="Router.toggleDropdown('teacher-dd')" style="display:flex; align-items:center; gap:10px; cursor:pointer">
+                    <div onclick="Router.toggleDropdown('teacher-dd')" class="user-info-trigger">
                         <span id="teacher-name">—</span>
-                        <div class="avatar">👤</div>
+                        <div class="avatar" id="teacher-avatar">—</div>
                         <div class="dropdown" id="teacher-dd">
                             <div onclick="Teacher.showProjectsList()" id="teacher-dd-projects">Мои проекты</div>
+                            <div onclick="Teacher.showStudentsDirectory()">Профили студентов</div>
                             <div onclick="Teacher.go('profile')">Мой профиль</div>
                             <div id="admin-menu-item" class="hidden" onclick="Admin.showUsers()">Администрирование</div>
                             <div class="dd-sep"></div>
@@ -228,20 +222,15 @@
                         <h3>Мой профиль</h3>
 
                         <p style="margin-bottom:8px">
-                            <strong>UID:</strong>
-                            <code id="t-uid" style="background:#eef2f8;padding:2px 6px;border-radius:3px;font-size:13px">—</code>
-                        </p>
-
-                        <p style="margin-bottom:8px">
                             <strong>Логин:</strong>
                             <span id="t-login">—</span>
-                            <a href="#" onclick="Teacher.editField('login'); return false;" style="margin-left:8px;font-size:13px">Изменить</a>
+                            <a href="#" onclick="Teacher.editField('login'); return false;" class="inline-link">Изменить</a>
                         </p>
 
                         <p style="margin-bottom:8px">
                             <strong>ФИО:</strong>
                             <span id="t-fullname">—</span>
-                            <a href="#" onclick="Teacher.editField('full_name'); return false;" style="margin-left:8px;font-size:13px">Изменить</a>
+                            <a href="#" onclick="Teacher.editField('full_name'); return false;" class="inline-link">Изменить</a>
                         </p>
 
                         <div style="margin-top:14px">
@@ -290,6 +279,11 @@
                                     <option value="approved">Утверждён</option>
                                     <option value="finished">Завершён</option>
                                 </select>
+                                <select id="projects-filter-semester" onchange="Teacher.renderProjectsGrid()" style="margin:0">
+                                    <option value="">Все семестры</option>
+                                    <option value="1">1 семестр</option>
+                                    <option value="2">2 семестр</option>
+                                </select>
                                 <select id="projects-filter-year" onchange="Teacher.renderProjectsGrid()" style="margin:0">
                                     <option value="">Все годы</option>
                                 </select>
@@ -297,7 +291,43 @@
                         </div>
                     </div>
 
+                    <div class="role-legend" id="projects-role-legend">
+                        <span class="role-legend-title">Роли:</span>
+                        <span class="role-legend-item"><span class="member-chip role-manager">Проект менеджер</span></span>
+                        <span class="role-legend-item"><span class="member-chip role-analyst">Аналитик</span></span>
+                        <span class="role-legend-item"><span class="member-chip role-designer">Проектировщик</span></span>
+                        <span class="role-legend-item"><span class="member-chip role-dev">Разработчик</span></span>
+                        <span class="role-legend-item"><span class="member-chip role-tester">Тестировщик</span></span>
+                    </div>
+
                     <div class="projects-grid" id="projects-grid"></div>
+                </div>
+
+                <!-- Профили студентов (поиск) -->
+                <div data-page="students-directory" class="teacher-page hidden">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px">
+                        <h3 style="margin:0">Профили студентов</h3>
+                        <button class="btn secondary" onclick="Teacher.showProjectsList()">← К проектам</button>
+                    </div>
+
+                    <div class="card" style="margin-bottom:16px; padding:12px">
+                        <input type="text" id="students-search" placeholder="Поиск по ФИО или группе..." oninput="Teacher.onStudentsSearch()" style="margin:0">
+                    </div>
+
+                    <div class="card">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>ФИО</th>
+                                    <th>Группа</th>
+                                    <th>Рейтинг</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody id="students-directory-body"></tbody>
+                        </table>
+                        <div class="pagination" id="students-directory-pagination"></div>
+                    </div>
                 </div>
 
                 <!-- Редактор открытого проекта -->
@@ -305,45 +335,58 @@
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px">
                         <div>
                             <h3 id="pe-title" style="margin:0">—</h3>
-                            <div id="pe-meta" style="color:#666; font-size:14px">—</div>
+                            <div id="pe-meta" class="muted-text">—</div>
                         </div>
-                        <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                            <button class="btn secondary" onclick="Teacher.showProjectsList()">← К списку</button>
-                            <button class="btn" onclick="Teacher.openAddStudentsModal()">+ Добавить студентов</button>
-                            <button class="btn btn-warning" id="btn-archive-project" onclick="Teacher.openArchiveModal()" style="background:#e67e22; color:white; display:none;">Перенести в историю</button>
-                        </div>
+                        <button class="btn secondary" onclick="Teacher.showProjectsList()">← К списку</button>
                     </div>
 
-                    <div class="two-col">
-                        <div class="card">
+                    <div class="role-legend">
+                        <span class="role-legend-title">Роли:</span>
+                        <span class="role-legend-item"><span class="member-chip role-manager">Проект менеджер</span></span>
+                        <span class="role-legend-item"><span class="member-chip role-analyst">Аналитик</span></span>
+                        <span class="role-legend-item"><span class="member-chip role-designer">Проектировщик</span></span>
+                        <span class="role-legend-item"><span class="member-chip role-dev">Разработчик</span></span>
+                        <span class="role-legend-item"><span class="member-chip role-tester">Тестировщик</span></span>
+                    </div>
+
+                    <div class="card team-box">
+                        <div class="team-box-header">
                             <h4>Состав команды</h4>
-                            <table id="single-team-table" style="margin-top:10px;">
-                                <thead>
-                                    <tr>
-                                        <th>ФИО</th>
-                                        <th>Группа</th>
-                                        <th>Роль</th>
-                                        <th>Контакты</th>
-                                        <th></th>
-                                    </tr>
-                                </thead>
-                                <tbody id="single-team-body"></tbody>
-                            </table>
-                            <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
-                                <button class="btn secondary" onclick="Teacher.runDistribution()">Сформировать команду</button>
-                                <button class="btn secondary" onclick="Teacher.exportProject('csv')">Экспорт CSV</button>
-                                <button class="btn secondary" onclick="Teacher.exportProject('json')">Экспорт JSON</button>
-                                <button class="btn" onclick="Teacher.approveProject()">Утвердить</button>
-                            </div>
+                            <button class="btn" onclick="Teacher.openAddStudentsModal()">+ Добавить студентов</button>
                         </div>
-                        <div class="card">
+
+                        <table id="single-team-table" class="team-edit-table" style="margin-top:10px;">
+                            <thead>
+                                <tr>
+                                    <th>ФИО</th>
+                                    <th>Группа</th>
+                                    <th style="width:180px;">Роль</th>
+                                    <th style="width:76px;"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="single-team-body"></tbody>
+                        </table>
+
+                        <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
+                            <button class="btn secondary" onclick="Teacher.runDistribution()">Сформировать команду</button>
+                            <button class="btn secondary" onclick="Teacher.exportProject('csv')">Экспорт CSV</button>
+                            <button class="btn secondary" onclick="Teacher.exportProject('json')">Экспорт JSON</button>
+                            <button class="btn" onclick="Teacher.approveProject()">Утвердить</button>
+                        </div>
+
+                        <div class="team-unassigned">
                             <h4>Запас (нераспределённые)</h4>
                             <div id="unassigned-list"></div>
                         </div>
                     </div>
 
-                    <!-- Блок истории проекта -->
-                    <div id="project-history-block" class="card" style="margin-top:20px; display:none; background:#f9f9f9; border:1px solid #ddd;">
+                    <div class="project-actions-row">
+                        <button class="btn btn-warning" id="btn-archive-project" onclick="Teacher.openArchiveModal()" style="display:none;">
+                            Перенести в историю (в новый семестр)
+                        </button>
+                    </div>
+
+                    <div id="project-history-block" class="card card-alt" style="margin-top:10px; display:none;">
                         <h4>Журнал (История проекта)</h4>
                         <div id="history-list" style="margin-top:10px;"></div>
                     </div>
@@ -354,31 +397,47 @@
                     <h3>Пользователи</h3>
 
                     <div class="card" style="margin-bottom:10px">
-                        <input type="text" id="admin-search" placeholder="Поиск по логину, ФИО или UID"
-                               oninput="Admin.filterUsers()">
+                        <input type="text" id="admin-search" placeholder="Поиск по логину или ФИО"
+                               oninput="Admin.onSearch()">
                         <label style="display:block;margin-top:6px;font-size:13px">
-                            <input type="checkbox" id="admin-show-teachers" onchange="Admin.filterUsers()">
+                            <input type="checkbox" id="admin-show-teachers" onchange="Admin.onToggleTeachers()">
                             Показывать преподавателей
                         </label>
                     </div>
 
-                    <div class="card">
+                    <div class="card hidden" id="admin-teachers-card">
+                        <h4>Преподаватели</h4>
                         <table>
                             <thead>
                                 <tr>
                                     <th>ID</th>
-                                    <th>UID</th>
                                     <th>Логин</th>
                                     <th>ФИО</th>
-                                    <th>Роль</th>
-                                    <th>Группа</th>
-                                    <th>Рейтинг</th>
                                     <th>Админ</th>
                                     <th></th>
                                 </tr>
                             </thead>
-                            <tbody id="admin-users-body"></tbody>
+                            <tbody id="admin-teachers-body"></tbody>
                         </table>
+                        <div class="pagination" id="admin-teachers-pagination"></div>
+                    </div>
+
+                    <div class="card">
+                        <h4>Студенты</h4>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Логин</th>
+                                    <th>ФИО</th>
+                                    <th>Группа</th>
+                                    <th>Рейтинг</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-students-body"></tbody>
+                        </table>
+                        <div class="pagination" id="admin-students-pagination"></div>
                     </div>
 
                     <button class="btn secondary" onclick="Teacher.showProjectsList()">← В главное меню</button>
@@ -391,26 +450,26 @@
                     <div class="card" style="max-width:520px">
                         <p style="margin-bottom:10px">
                             <strong>UID:</strong>
-                            <code id="admin-edit-uid" style="background:#eef2f8;padding:2px 6px;border-radius:3px;font-size:12px">—</code>
+                            <code id="admin-edit-uid" class="code-badge">—</code>
                         </p>
                         <p style="margin-bottom:10px">
                             <strong>Логин:</strong> <span id="admin-edit-login">—</span>
                         </p>
 
-                        <label style="display:block;margin-bottom:6px;font-size:13px">ФИО</label>
+                        <label class="form-label">ФИО</label>
                         <input type="text" id="admin-edit-name">
 
-                        <label style="display:block;margin-bottom:6px;font-size:13px">Роль</label>
+                        <label class="form-label">Роль</label>
                         <select id="admin-edit-role" onchange="Admin.onRoleChange()">
                             <option value="student">Студент</option>
                             <option value="teacher">Преподаватель</option>
                         </select>
 
                         <div id="admin-edit-student-fields">
-                            <label style="display:block;margin-bottom:6px;font-size:13px">Группа</label>
+                            <label class="form-label">Группа</label>
                             <input type="text" id="admin-edit-group">
 
-                            <label style="display:block;margin-bottom:6px;font-size:13px">Рейтинг (1–5)</label>
+                            <label class="form-label">Рейтинг (1–5)</label>
                             <input type="number" id="admin-edit-rating" min="1" max="5">
                         </div>
 
@@ -421,7 +480,7 @@
                             </label>
                         </div>
 
-                        <label style="display:block;margin:10px 0 6px;font-size:13px">
+                        <label class="form-label" style="margin-top:10px">
                             Новый пароль (оставьте пустым, чтобы не менять)
                         </label>
                         <input type="password" id="admin-edit-password">
@@ -446,14 +505,14 @@
             <input type="text" id="new-project-title" placeholder="Название проекта">
             <div class="two-col">
                 <div>
-                    <label style="font-size:12px">Семестр</label>
+                    <label class="form-label">Семестр</label>
                     <select id="new-project-semester">
                         <option value="1">1 семестр</option>
                         <option value="2">2 семестр</option>
                     </select>
                 </div>
                 <div>
-                    <label style="font-size:12px">Год</label>
+                    <label class="form-label">Год</label>
                     <input type="number" id="new-project-year">
                 </div>
             </div>
@@ -468,15 +527,15 @@
     <div id="archive-modal" class="modal-overlay hidden">
         <div class="modal-box">
             <h3>Перенос проекта</h3>
-            <p style="font-size:13px; color:#555; margin-bottom:12px;">
+            <p class="modal-hint">
                 Текущие команды будут сохранены в журнал истории. Проект начнется заново с чистого листа.
             </p>
-            <label style="font-size:12px">Новый семестр</label>
+            <label class="form-label">Новый семестр</label>
             <select id="archive-semester" style="margin-bottom:10px;">
                 <option value="1">1 семестр</option>
                 <option value="2">2 семестр</option>
             </select>
-            <label style="font-size:12px">Новый год</label>
+            <label class="form-label">Новый год</label>
             <input type="number" id="archive-year" style="margin-bottom:10px;">
             <div style="display:flex; gap:10px; margin-top:16px; justify-content:flex-end">
                 <button class="btn secondary" onclick="Teacher.closeArchiveModal()">Отмена</button>
@@ -506,12 +565,56 @@
         </div>
     </div>
 
+    <!-- Модальное окно: конфликт проектов -->
+    <div id="conflict-modal" class="modal-overlay hidden">
+        <div class="modal-box" style="width:560px">
+            <h3>Конфликт проектов</h3>
+            <p class="modal-hint">
+                Следующие студенты уже состоят в других проектах за этот семестр/год.
+                Перенести их в текущий проект?
+            </p>
+            <div id="conflict-list" class="list-box" style="max-height:280px"></div>
+            <div style="display:flex; gap:10px; margin-top:16px; justify-content:flex-end">
+                <button class="btn secondary" onclick="Teacher.closeConflictModal()">Отмена</button>
+                <button class="btn" id="conflict-transfer-btn" onclick="Teacher.confirmTransfer()">Перенести</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно: выбор роли для студента -->
+    <div id="role-prompt-modal" class="modal-overlay hidden">
+        <div class="modal-box" style="width:420px">
+            <h3 id="role-prompt-title">Выбор роли</h3>
+            <p id="role-prompt-text" class="modal-hint"></p>
+            <label class="form-label">Роль</label>
+            <select id="role-prompt-select"></select>
+            <div style="display:flex; gap:10px; margin-top:16px; justify-content:flex-end">
+                <button class="btn secondary" onclick="Teacher.closeRolePrompt()">Отмена</button>
+                <button class="btn" onclick="Teacher.confirmRolePrompt()">Назначить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно: профиль студента -->
+    <div id="student-profile-modal" class="modal-overlay hidden">
+        <div class="modal-box" style="width:640px">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px;">
+                <div>
+                    <h3 id="sp-title" style="margin:0">Профиль студента</h3>
+                    <div id="sp-meta" class="muted-text"></div>
+                </div>
+                <button class="btn secondary btn-sm" onclick="Teacher.closeStudentProfile()">Закрыть</button>
+            </div>
+            <div id="sp-body" style="max-height:60vh; overflow-y:auto;"></div>
+        </div>
+    </div>
+
     <!-- Модальное окно уведомлений -->
     <div id="notifications-modal" class="modal-overlay hidden">
         <div class="modal-box" style="width:500px">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px">
                 <h3 style="margin:0">Уведомления</h3>
-                <button class="btn secondary" style="padding:4px 10px; font-size:12px" onclick="Notifications.markRead()">Прочитать все</button>
+                <button class="btn secondary btn-sm" onclick="Notifications.markRead()">Прочитать все</button>
             </div>
             <div id="notifications-list" class="list-box" style="max-height:400px"></div>
             <div style="display:flex; justify-content:flex-end; margin-top:16px">
@@ -519,6 +622,9 @@
             </div>
         </div>
     </div>
+
+    <!-- Кастомная подсказка для чипа студента -->
+    <div id="member-tooltip" class="member-tooltip hidden"></div>
 
     <script src="{{ url_for('static', filename='js/api.js') }}"></script>
     <script src="{{ url_for('static', filename='js/state.js') }}"></script>
@@ -530,7 +636,6 @@
     <script src="{{ url_for('static', filename='js/notifications.js') }}"></script>
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 
-    <!-- Drag-and-Drop -->
     <script>
         document.addEventListener('dragstart', e => {
             if (e.target.classList.contains('member-chip')) {

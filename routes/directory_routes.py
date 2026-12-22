@@ -24,3 +24,56 @@ def groups():
 def students():
     rows = User.query.filter_by(role='student').order_by(User.group_name, User.full_name).all()
     return jsonify([u.to_dict() for u in rows])
+
+@bp.get('/students/<int:sid>/profile')
+@role_required('teacher')
+def student_profile(sid):
+    from models import ProjectStudent, TeamMember, Team, Survey, Project
+    from auth import auth_required
+
+    u = User.query.get(sid)
+    if not u or u.role != 'student':
+        return jsonify({'error': 'Студент не найден'}), 404
+
+    ps_list = ProjectStudent.query.filter_by(student_id=sid).all()
+    projects = []
+    for ps in ps_list:
+        p = ps.project
+        tm = TeamMember.query.join(Team).filter(
+            Team.project_id == p.id, TeamMember.student_id == sid
+        ).first()
+        my_team = None
+        if tm:
+            members = TeamMember.query.filter_by(team_id=tm.team_id).all()
+            my_team = {
+                'name': tm.team.name,
+                'role': tm.role,
+                'members': [{
+                    'id': m.student.id,
+                    'full_name': m.student.full_name,
+                    'group_name': m.student.group_name,
+                    'role': m.role
+                } for m in members]
+            }
+        projects.append({
+            'id': p.id,
+            'title': p.title,
+            'status': p.status,
+            'semester': p.semester,
+            'year': p.year,
+            'myTeam': my_team
+        })
+
+    projects.sort(key=lambda x: (-x['year'], -x['semester']))
+    return jsonify({
+        'student': {
+            'id': u.id,
+            'full_name': u.full_name,
+            'group_name': u.group_name,
+            'rating': u.rating,
+            'contact_phone': u.contact_phone,
+            'contact_email': u.contact_email,
+            'contact_social': u.contact_social
+        },
+        'history': projects
+    })

@@ -26,24 +26,46 @@ const Student = {
                 return;
             }
 
-            // Если анкета не заполнена — показываем форму
             if (!p.survey) {
                 this.renderSurvey(p);
                 Router.page('#student-content', 'survey');
                 return;
             }
 
-            // Если анкета есть, но команды нет — показываем ожидание
             if (!p.myTeam) {
                 Router.page('#student-content', 'waiting');
                 return;
             }
 
-            // Если команда есть — показываем состав
             this.renderTeam(p);
             Router.page('#student-content', 'team');
             return;
         }
+    },
+
+    copyContact(el) {
+        const value = el.dataset.value || el.textContent;
+        const done = () => {
+            const original = el.dataset.label || el.textContent;
+            el.textContent = 'Скопировано';
+            setTimeout(() => { el.textContent = original; }, 1200);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(value).then(done).catch(() => this._fallbackCopy(value, done));
+        } else {
+            this._fallbackCopy(value, done);
+        }
+    },
+
+    _fallbackCopy(value, done) {
+        const ta = document.createElement('textarea');
+        ta.value = value;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) { alert('Не удалось скопировать: ' + value); }
+        document.body.removeChild(ta);
     },
 
     async loadProjectsHistory() {
@@ -65,35 +87,38 @@ const Student = {
                 let teamHtml = '<span style="color:#999; font-size:12px;">Команда ещё не сформирована</span>';
                 if (p.myTeam) {
                     teamHtml = p.myTeam.members.map(m => {
-                        let contacts = [];
-                        if (m.contact_phone) contacts.push(`<a href="tel:${m.contact_phone}" style="color:#2c5aa0;text-decoration:none;">📞</a>`);
-                        if (m.contact_email) contacts.push(`<a href="mailto:${m.contact_email}" style="color:#2c5aa0;text-decoration:none;">✉️</a>`);
-                        if (m.contact_social) contacts.push(`<a href="${m.contact_social.startsWith('http') ? m.contact_social : 'https://' + m.contact_social}" target="_blank" style="color:#2c5aa0;text-decoration:none;">🌐</a>`);
+                        const contacts = [];
+                        if (m.contact_phone) contacts.push(`<span class="contact-link" data-value="${m.contact_phone}" title="Нажмите, чтобы скопировать" onclick="Student.copyContact(this)">${m.contact_phone}</span>`);
+                        if (m.contact_email) contacts.push(`<span class="contact-link" data-value="${m.contact_email}" title="Нажмите, чтобы скопировать" onclick="Student.copyContact(this)">${m.contact_email}</span>`);
+                        if (m.contact_social) contacts.push(`<span class="contact-link" data-value="${m.contact_social}" title="Нажмите, чтобы скопировать" onclick="Student.copyContact(this)">${m.contact_social}</span>`);
+                        const contactsHtml = contacts.length
+                            ? contacts.join('<span class="contact-sep"> · </span>')
+                            : '<span style="color:#aaa;">Контакты не указаны</span>';
 
-                        return `<li style="margin-bottom:4px; display:flex; justify-content:space-between;">
-                            <span>${m.full_name} <span style="color:#888;">(${m.role})</span></span>
-                            <span style="margin-left:10px;">${contacts.join(' ')}</span>
-                        </li>`;
+                        return `<li style="margin-bottom:6px; display:flex; justify-content:space-between; gap:12px;">
+                        <span>${m.full_name} <span style="color:#888;">(${m.role})</span></span>
+                        <span style="text-align:right; white-space:nowrap;">${contactsHtml}</span>
+                    </li>`;
                     }).join('');
                 }
 
                 return `
-                    <div style="border: 1px solid #ddd; ${borderStyle} padding: 15px; margin-bottom: 15px; border-radius: 6px; background: white;">
-                        <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
-                            <div>
-                                <h4 style="margin:0; color:#2c3e50;">${p.title}</h4>
-                                <div style="color:#666; font-size:13px; margin-top:3px;">${p.semester}-й семестр, ${p.year}</div>
-                            </div>
-                            <span style="font-size:11px; padding:3px 8px; background:#eee; border-radius:4px;">${labels[p.status] || p.status}</span>
+                <div style="border: 1px solid #ddd; ${borderStyle} padding: 15px; margin-bottom: 15px; border-radius: 6px; background: white;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
+                        <div>
+                            <h4 style="margin:0; color:#2c3e50;">${p.title}</h4>
+                            <div style="color:#666; font-size:13px; margin-top:3px;">${p.semester}-й семестр, ${p.year}</div>
                         </div>
-                        <div style="background:#f4f6f8; padding:10px; border-radius:4px;">
-                            <strong style="font-size:13px; color:#333;">${p.myTeam ? 'Ваша команда (Роль: ' + p.myTeam.role + ')' : 'Состав'}</strong>
-                            <ul style="margin:5px 0 0 15px; padding:0; font-size:13px; color:#555; list-style:none;">
-                                ${teamHtml}
-                            </ul>
-                        </div>
+                        <span style="font-size:11px; padding:3px 8px; background:#eee; border-radius:4px;">${labels[p.status] || p.status}</span>
                     </div>
-                `;
+                    <div style="background:#f4f6f8; padding:10px; border-radius:4px;">
+                        <strong style="font-size:13px; color:#333;">${p.myTeam ? 'Ваша команда (Роль: ' + p.myTeam.role + ')' : 'Состав'}</strong>
+                        <ul style="margin:5px 0 0 15px; padding:0; font-size:13px; color:#555; list-style:none;">
+                            ${teamHtml}
+                        </ul>
+                    </div>
+                </div>
+            `;
             }).join('');
         } catch (e) {
             console.error(e);
@@ -104,35 +129,25 @@ const Student = {
     /* ---------- ПРОФИЛЬ ---------- */
     renderProfileFields() {
         const u = State.user;
-        document.getElementById('p-uid').textContent = u.uid;
         document.getElementById('p-login').textContent = u.login;
         document.getElementById('p-fullname').textContent = u.full_name;
         document.getElementById('p-group').textContent = u.group_name || '—';
         document.getElementById('p-rating').textContent = u.rating || '—';
 
-        // Заполняем поля контактов
         document.getElementById('p-contact-phone').value = u.contact_phone || '';
         document.getElementById('p-contact-email').value = u.contact_email || '';
         document.getElementById('p-contact-social').value = u.contact_social || '';
-    },
 
-    async saveContact(field, inputId) {
-        const val = document.getElementById(inputId).value.trim();
-        const payload = {};
-        payload[field] = val;
-
-        try {
-            State.user = await API.patch('/api/auth/profile', payload);
-            alert('Контакт сохранен!');
-        } catch (e) { alert(e.message); }
+        const avatar = document.getElementById('student-avatar');
+        if (avatar) avatar.textContent = (u.full_name || '?').charAt(0).toUpperCase();
     },
 
     editField(field) {
         document.getElementById('profile-edit-box').classList.remove('hidden');
         document.getElementById('profile-password-box').classList.add('hidden');
-        document.getElementById('profile-edit-field').textContent = field === 'login' ? 'логин' : 'ФИО';
+        document.getElementById('profile-edit-field').textContent = 'логин';
         const input = document.getElementById('profile-edit-input');
-        input.value = field === 'login' ? State.user.login : State.user.full_name;
+        input.value = State.user.login;
         input.dataset.field = field;
     },
 
@@ -245,7 +260,6 @@ const Student = {
         const inputs = [...document.querySelectorAll('#survey-rows input')];
         const values = inputs.map(i => parseInt(i.value.trim()));
 
-        // Формируем приоритеты на основе доступных ролей
         const allowed = State.project.survey_allowed || State.roles;
         const roles = State.roles.filter(r => allowed.includes(r));
 
@@ -263,7 +277,6 @@ const Student = {
 
     /* ---------- КОМАНДА ---------- */
     renderTeam(project) {
-        // Заполняем информацию о проекте
         document.getElementById('my-project-title').textContent = project.title;
         document.getElementById('my-project-meta').textContent = `${project.semester}-й семестр, ${project.year} г.`;
 
@@ -272,11 +285,11 @@ const Student = {
         tbody.innerHTML = '';
         project.myTeam.members.forEach(m => {
             let contactsHtml = '';
-            if (m.contact_phone) contactsHtml += `<div><a href="tel:${m.contact_phone}" style="color:#2c5aa0;text-decoration:none;font-size:13px;">📞 ${m.contact_phone}</a></div>`;
-            if (m.contact_email) contactsHtml += `<div><a href="mailto:${m.contact_email}" style="color:#2c5aa0;text-decoration:none;font-size:13px;">✉️ ${m.contact_email}</a></div>`;
+            if (m.contact_phone) contactsHtml += `<div><a href="tel:${m.contact_phone}" class="inline-link" style="margin-left:0;">${m.contact_phone}</a></div>`;
+            if (m.contact_email) contactsHtml += `<div><a href="mailto:${m.contact_email}" class="inline-link" style="margin-left:0;">${m.contact_email}</a></div>`;
             if (m.contact_social) {
                 const url = m.contact_social.startsWith('http') ? m.contact_social : 'https://' + m.contact_social;
-                contactsHtml += `<div><a href="${url}" target="_blank" style="color:#2c5aa0;text-decoration:none;font-size:13px;">🌐 ${m.contact_social}</a></div>`;
+                contactsHtml += `<div><a href="${url}" target="_blank" class="inline-link" style="margin-left:0;">${m.contact_social}</a></div>`;
             }
             if (!contactsHtml) contactsHtml = '<span style="color:#999;font-size:12px;">Не указаны</span>';
 

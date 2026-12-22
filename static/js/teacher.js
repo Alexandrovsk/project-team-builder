@@ -1,6 +1,11 @@
 const Teacher = {
     _resetMailing: true,
     _addedStudentIds: [],
+    _pendingConflictIds: [],
+    _lastConflictList: [],
+    _studentsPage: 1,
+    _studentsPageSize: 10,
+    _tooltipEl: null,
 
     async load() {
         State.groups = await API.get('/api/groups');
@@ -36,9 +41,11 @@ const Teacher = {
     /* ---------- ПРОФИЛЬ ---------- */
     renderProfileFields() {
         const u = State.user;
-        document.getElementById('t-uid').textContent = u.uid;
         document.getElementById('t-login').textContent = u.login;
         document.getElementById('t-fullname').textContent = u.full_name;
+
+        const avatar = document.getElementById('teacher-avatar');
+        if (avatar) avatar.textContent = (u.full_name || '?').charAt(0).toUpperCase();
     },
 
     editField(field) {
@@ -92,6 +99,89 @@ const Teacher = {
     },
 
     /* ============================================================
+       ПОДСКАЗКА ДЛЯ ЧИПОВ СТУДЕНТОВ
+       ============================================================ */
+    _ensureTooltip() {
+        if (!this._tooltipEl) {
+            this._tooltipEl = document.getElementById('member-tooltip');
+        }
+        return this._tooltipEl;
+    },
+
+    showMemberTooltip(ev, data) {
+        const el = this._ensureTooltip();
+        if (!el) return;
+
+        const lines = [];
+        if (data.full_name) lines.push(`<div class="tt-name">${data.full_name}</div>`);
+        if (data.group_name) lines.push(`<div class="tt-row"><span>Группа:</span> ${data.group_name}</div>`);
+        if (data.role) lines.push(`<div class="tt-row"><span>Роль:</span> ${data.role}</div>`);
+        if (data.rating !== undefined && data.rating !== null) lines.push(`<div class="tt-row"><span>Рейтинг:</span> ${data.rating}</div>`);
+        if (data.contact_phone) lines.push(`<div class="tt-row"><span>Телефон:</span> ${data.contact_phone}</div>`);
+        if (data.contact_email) lines.push(`<div class="tt-row"><span>Почта:</span> ${data.contact_email}</div>`);
+
+        el.innerHTML = lines.join('');
+        el.classList.remove('hidden');
+
+        const pad = 12;
+        const rect = el.getBoundingClientRect();
+        let x = ev.clientX + pad;
+        let y = ev.clientY + pad;
+        if (x + rect.width > window.innerWidth - 8) x = window.innerWidth - rect.width - 8;
+        if (y + rect.height > window.innerHeight - 8) y = ev.clientY - rect.height - pad;
+
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+    },
+
+    hideMemberTooltip() {
+        const el = this._ensureTooltip();
+        if (el) el.classList.add('hidden');
+    },
+
+    _chipHtml(m) {
+        let roleClass = '';
+        if (m.role === 'Проект менеджер') roleClass = 'role-manager';
+        else if (m.role === 'Аналитик') roleClass = 'role-analyst';
+        else if (m.role === 'Разработчик') roleClass = 'role-dev';
+        else if (m.role === 'Проектировщик') roleClass = 'role-designer';
+        else if (m.role === 'Тестировщик') roleClass = 'role-tester';
+
+        const shortName = (m.full_name || '').split(' ').slice(0, 2).join(' ');
+        return `<span class="member-chip ${roleClass}" draggable="true" data-id="${m.id}"
+                data-fullname="${m.full_name || ''}" data-group="${m.group_name || ''}"
+                data-role="${m.role || ''}" data-rating="${m.rating ?? ''}"
+                data-phone="${m.contact_phone || ''}" data-email="${m.contact_email || ''}">${shortName}</span>`;
+    },
+
+    bindChipTooltips(container) {
+        if (!container) return;
+        container.querySelectorAll('.member-chip').forEach(chip => {
+            chip.addEventListener('mouseenter', (ev) => {
+                Teacher.showMemberTooltip(ev, {
+                    full_name: chip.dataset.fullname,
+                    group_name: chip.dataset.group,
+                    role: chip.dataset.role,
+                    rating: chip.dataset.rating,
+                    contact_phone: chip.dataset.phone,
+                    contact_email: chip.dataset.email
+                });
+            });
+            chip.addEventListener('mousemove', (ev) => {
+                Teacher.showMemberTooltip(ev, {
+                    full_name: chip.dataset.fullname,
+                    group_name: chip.dataset.group,
+                    role: chip.dataset.role,
+                    rating: chip.dataset.rating,
+                    contact_phone: chip.dataset.phone,
+                    contact_email: chip.dataset.email
+                });
+            });
+            chip.addEventListener('mouseleave', () => Teacher.hideMemberTooltip());
+        });
+    },
+
+    /* ============================================================
        ДАШБОРД ПРОЕКТОВ
        ============================================================ */
     async showProjectsList() {
@@ -105,6 +195,13 @@ const Teacher = {
             const years = [...new Set(State.teacherProjects.map(p => p.year))].sort((a, b) => b - a);
             yearSelect.innerHTML = '<option value="">Все годы</option>' + years.map(y => `<option value="${y}">${y}</option>`).join('');
         }
+
+        const semesterSelect = document.getElementById('projects-filter-semester');
+        if (semesterSelect) {
+            const sems = [...new Set(State.teacherProjects.map(p => p.semester))].sort((a, b) => a - b);
+            semesterSelect.innerHTML = '<option value="">Все семестры</option>' + sems.map(s => `<option value="${s}">${s} семестр</option>`).join('');
+        }
+
         const searchInput = document.getElementById('projects-search');
         if (searchInput) searchInput.value = '';
         const statusFilter = document.getElementById('projects-filter-status');
@@ -119,11 +216,13 @@ const Teacher = {
         grid.innerHTML = '';
         const q = (document.getElementById('projects-search')?.value || '').toLowerCase();
         const fStatus = document.getElementById('projects-filter-status')?.value || '';
+        const fSemester = document.getElementById('projects-filter-semester')?.value || '';
         const fYear = document.getElementById('projects-filter-year')?.value || '';
         const labels = { waiting: 'Ожидание', moderation: 'Модерация', approved: 'Утверждён', finished: 'Завершён' };
 
         const filtered = (State.teacherProjects || []).filter(p => {
             if (fStatus && p.status !== fStatus) return false;
+            if (fSemester && String(p.semester) !== String(fSemester)) return false;
             if (fYear && String(p.year) !== String(fYear)) return false;
             if (q && !p.title.toLowerCase().includes(q)) return false;
             return true;
@@ -138,19 +237,16 @@ const Teacher = {
             const card = document.createElement('div');
             card.className = 'project-card';
             card.dataset.id = p.id;
-            card.onclick = (e) => { if (!e.target.classList.contains('member-chip')) Teacher.openProject(p.id); };
+            card.onclick = (e) => {
+                if (e.target.classList.contains('member-chip')) {
+                    const sid = e.target.dataset.id;
+                    if (sid) Teacher.openStudentProfile(parseInt(sid));
+                    return;
+                }
+                Teacher.openProject(p.id);
+            };
 
-            const membersHtml = p.members.map(m => {
-                let roleClass = '';
-                if (m.role === 'Проект менеджер') roleClass = 'role-manager';
-                else if (m.role === 'Аналитик') roleClass = 'role-analyst';
-                else if (m.role === 'Разработчик') roleClass = 'role-dev';
-                else if (m.role === 'Проектировщик') roleClass = 'role-designer';
-                else if (m.role === 'Тестировщик') roleClass = 'role-tester';
-
-                const shortName = m.full_name.split(' ').slice(0, 2).join(' ');
-                return `<span class="member-chip ${roleClass}" draggable="true" data-id="${m.id}" title="${m.full_name} · ${m.group_name || ''} · ${m.role}">${shortName}</span>`;
-            }).join('');
+            const membersHtml = p.members.map(m => this._chipHtml(m)).join('');
 
             card.innerHTML = `
                 <div class="project-card-header">
@@ -161,6 +257,7 @@ const Teacher = {
                 <div class="project-members">${membersHtml || '<span style="color:#999;font-size:12px">Нет участников. Откройте проект и добавьте.</span>'}</div>
             `;
             grid.appendChild(card);
+            this.bindChipTooltips(card);
         });
     },
 
@@ -216,6 +313,175 @@ const Teacher = {
     },
 
     /* ============================================================
+       ПРОФИЛИ СТУДЕНТОВ (СПРАВОЧНИК) + ПАГИНАЦИЯ
+       ============================================================ */
+    async showStudentsDirectory() {
+        document.querySelectorAll('.dropdown').forEach(d => d.classList.remove('show'));
+        if (!State.students.length) {
+            try { await this.load(); } catch (e) { alert(e.message); return; }
+        }
+        const search = document.getElementById('students-search');
+        if (search) search.value = '';
+        this._studentsPage = 1;
+        this.renderStudentsDirectory();
+        Router.page('#teacher-content', 'students-directory');
+    },
+
+    onStudentsSearch() {
+        this._studentsPage = 1;
+        this.renderStudentsDirectory();
+    },
+
+    goStudentsPage(p) {
+        this._studentsPage = p;
+        this.renderStudentsDirectory();
+    },
+
+    _renderStudentsPagination(total, page) {
+        const container = document.getElementById('students-directory-pagination');
+        if (!container) return;
+        const pages = Math.max(1, Math.ceil(total / this._studentsPageSize));
+        if (pages <= 1) {
+            container.innerHTML = '';
+            return;
+        }
+        const btn = (label, p, disabled, active) =>
+            `<button class="page-btn ${active ? 'active' : ''}" ${disabled ? 'disabled' : ''}
+                onclick="Teacher.goStudentsPage(${p})">${label}</button>`;
+
+        let html = btn('←', page - 1, page <= 1, false);
+        for (let p = 1; p <= pages; p++) {
+            html += btn(p, p, false, p === page);
+        }
+        html += btn('→', page + 1, page >= pages, false);
+        container.innerHTML = html;
+    },
+
+    renderStudentsDirectory() {
+        const tbody = document.getElementById('students-directory-body');
+        if (!tbody) return;
+        tbody.innerHTML = '';
+
+        const q = (document.getElementById('students-search')?.value || '').trim().toLowerCase();
+        const list = (State.students || []).filter(s => {
+            if (!q) return true;
+            return s.full_name.toLowerCase().includes(q)
+                || (s.group_name || '').toLowerCase().includes(q);
+        });
+
+        if (!list.length) {
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#888">Никого не найдено</td></tr>';
+            this._renderStudentsPagination(0, 1);
+            return;
+        }
+
+        const pages = Math.max(1, Math.ceil(list.length / this._studentsPageSize));
+        if (this._studentsPage > pages) this._studentsPage = pages;
+        const start = (this._studentsPage - 1) * this._studentsPageSize;
+        const slice = list.slice(start, start + this._studentsPageSize);
+
+        slice.forEach(s => {
+            const tr = document.createElement('tr');
+            tr.style.cursor = 'pointer';
+            tr.innerHTML = `
+                <td><a href="#" style="color:var(--accent);" onclick="Teacher.openStudentProfile(${s.id}); return false;">${s.full_name}</a></td>
+                <td>${s.group_name || '—'}</td>
+                <td>${s.rating ?? '—'}</td>
+                <td><button class="btn" style="padding:4px 10px;font-size:12px"
+                        onclick="Teacher.openStudentProfile(${s.id})">Профиль</button></td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        this._renderStudentsPagination(list.length, this._studentsPage);
+    },
+
+    async openStudentProfile(studentId) {
+        const student = (State.students || []).find(s => s.id === studentId);
+        const title = document.getElementById('sp-title');
+        const meta = document.getElementById('sp-meta');
+        const body = document.getElementById('sp-body');
+
+        title.textContent = student ? student.full_name : 'Студент #' + studentId;
+        meta.textContent = student
+            ? `${student.group_name || '—'} · рейтинг ${student.rating ?? '—'}`
+            : '';
+
+        body.innerHTML = '<p style="color:#888;padding:10px">Загрузка...</p>';
+        document.getElementById('student-profile-modal').classList.remove('hidden');
+
+        let data = null;
+        try {
+            data = await API.get(`/api/students/${studentId}/profile`);
+        } catch (e) {
+            data = null;
+        }
+
+        const s = data && data.student ? data.student : student;
+        if (!s) {
+            body.innerHTML = '<p style="color:#888;padding:10px">Не удалось загрузить профиль.</p>';
+            return;
+        }
+
+        const contacts = [];
+        if (s.contact_phone) contacts.push(`<div><strong>Телефон:</strong> <a href="tel:${s.contact_phone}" class="inline-link" style="margin-left:0;">${s.contact_phone}</a></div>`);
+        if (s.contact_email) contacts.push(`<div><strong>Почта:</strong> <a href="mailto:${s.contact_email}" class="inline-link" style="margin-left:0;">${s.contact_email}</a></div>`);
+        if (s.contact_social) {
+            const url = s.contact_social.startsWith('http') ? s.contact_social : 'https://' + s.contact_social;
+            contacts.push(`<div><strong>Соцсеть:</strong> <a href="${url}" target="_blank" class="inline-link" style="margin-left:0;">${s.contact_social}</a></div>`);
+        }
+        if (!contacts.length) contacts.push('<div style="color:#888">Контакты не указаны</div>');
+
+        const history = (data && data.history) || [];
+        const historyHtml = history.length
+            ? history.map(p => {
+                const labels = { waiting: 'Ожидание', moderation: 'Модерация', approved: 'Утверждён', finished: 'Завершён' };
+                const members = (p.myTeam && p.myTeam.members) || [];
+                return `
+                    <div style="border:1px solid #e5e5e5; border-radius:6px; padding:10px; margin-bottom:8px; background:#f9fafb;">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                            <div>
+                                <strong>${p.title}</strong>
+                                <div class="muted-text">${p.semester}-й семестр, ${p.year}</div>
+                            </div>
+                            <span style="font-size:11px; padding:2px 6px; background:#eee; border-radius:4px;">${labels[p.status] || p.status}</span>
+                        </div>
+                        ${p.myTeam ? `<div style="margin-top:6px; font-size:13px;"><strong>Роль:</strong> ${p.myTeam.role}</div>` : ''}
+                        ${members.length ? `
+                            <details style="margin-top:6px;">
+                                <summary style="cursor:pointer; color:var(--accent); font-size:13px;">Состав команды</summary>
+                                <ul style="margin:6px 0 0 18px; padding:0; font-size:13px; color:#444;">
+                                    ${members.map(m => `<li>${m.full_name} <span style="color:#888;">(${m.role})</span></li>`).join('')}
+                                </ul>
+                            </details>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('')
+            : '<p style="color:#888;padding:6px 0">Проектов пока нет.</p>';
+
+        body.innerHTML = `
+            <div class="card" style="margin-bottom:12px;">
+                <h4 style="margin-bottom:8px;">Данные студента</h4>
+                <div style="font-size:14px; line-height:1.6;">
+                    <div><strong>ФИО:</strong> ${s.full_name}</div>
+                    <div><strong>Группа:</strong> ${s.group_name || '—'}</div>
+                    <div><strong>Рейтинг:</strong> ${s.rating ?? '—'}</div>
+                    <div style="margin-top:6px;">${contacts.join('')}</div>
+                </div>
+            </div>
+            <div class="card" style="margin-bottom:0;">
+                <h4 style="margin-bottom:8px;">История проектов</h4>
+                ${historyHtml}
+            </div>
+        `;
+    },
+
+    closeStudentProfile() {
+        document.getElementById('student-profile-modal').classList.add('hidden');
+    },
+
+    /* ============================================================
        ОТРИСОВКА ПРОЕКТА (ОДНА КОМАНДА)
        ============================================================ */
     renderProjectEditor() {
@@ -224,7 +490,6 @@ const Teacher = {
         document.getElementById('pe-title').textContent = st.project.title;
         document.getElementById('pe-meta').textContent = `${st.project.semester}-й семестр, ${st.project.year}`;
 
-        // Отрисовка единственной команды
         const tbody = document.getElementById('single-team-body');
         tbody.innerHTML = '';
 
@@ -235,16 +500,15 @@ const Teacher = {
             team.members.forEach(m => {
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
-                    <td>${m.full_name}</td>
-                    <td>${m.group_name || '—'}</td>
-                    <td><select data-role-for="${m.id}" style="margin:0;padding:4px 8px">${State.roles.map(r => `<option ${r === m.role ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
-                    <td><button class="btn danger" style="padding:4px 10px;font-size:12px" onclick="Teacher.removeFromTeam(${m.id})">Убрать</button></td>`;
+                <td><a href="#" style="color:var(--accent);" onclick="Teacher.openStudentProfile(${m.id}); return false;">${m.full_name}</a></td>
+                <td>${m.group_name || '—'}</td>
+                <td><select data-role-for="${m.id}">${State.roles.map(r => `<option ${r === m.role ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
+                <td><button class="btn danger" style="padding:4px 10px;font-size:12px" onclick="Teacher.removeFromTeam(${m.id})">Убрать</button></td>`;
                 tr.querySelector(`[data-role-for="${m.id}"]`).onchange = e => { Teacher.changeRole(m.id, e.target.value); };
                 tbody.appendChild(tr);
             });
         }
 
-        // Отрисовка запаса
         const ubox = document.getElementById('unassigned-list');
         ubox.innerHTML = '';
         if (!st.unassigned || st.unassigned.length === 0) {
@@ -253,13 +517,15 @@ const Teacher = {
             st.unassigned.forEach(s => {
                 const div = document.createElement('div');
                 div.className = 'list-item';
-                div.innerHTML = `<span>${s.full_name}<br><small style="color:#888">${s.group_name || '—'} · рейтинг ${s.rating}</small></span><span style="color:var(--accent);font-size:12px">в команду ▸</span>`;
-                div.onclick = () => Teacher.assignToTeam(s);
+                div.innerHTML = `<span><a href="#" style="color:var(--accent);" onclick="Teacher.openStudentProfile(${s.id}); return false;">${s.full_name}</a><br><small style="color:#888">${s.group_name || '—'} · рейтинг ${s.rating}</small></span><span style="color:var(--accent);font-size:12px">в команду</span>`;
+                div.onclick = (e) => {
+                    if (e.target.tagName === 'A') return;
+                    Teacher.assignToTeam(s);
+                };
                 ubox.appendChild(div);
             });
         }
 
-        // Кнопка архивации (Перенести)
         const btnArchive = document.getElementById('btn-archive-project');
         if (btnArchive) {
             if (st.project.status === 'approved' || st.project.status === 'moderation') {
@@ -269,7 +535,6 @@ const Teacher = {
             }
         }
 
-        // Загрузка истории
         this.loadProjectHistory(st.project.id);
     },
 
@@ -277,11 +542,9 @@ const Teacher = {
        ИСТОРИЯ ПРОЕКТА (ПЕРЕНОС)
        ============================================================ */
     openArchiveModal() {
-        const now = new Date();
         const currentSem = State.teacherState.project.semester;
         const currentYear = State.teacherState.project.year;
 
-        // Предлагаем следующий семестр и год
         let nextSem = currentSem === 1 ? 2 : 1;
         let nextYear = currentSem === 1 ? currentYear : currentYear + 1;
 
@@ -347,10 +610,11 @@ const Teacher = {
     },
 
     /* ============================================================
-       ДОБАВЛЕНИЕ СТУДЕНТОВ И РАБОТА С СОСТАВОМ
+       ДОБАВЛЕНИЕ СТУДЕНТОВ
        ============================================================ */
     openAddStudentsModal() {
         this._addedStudentIds = [];
+        this._lastConflictList = [];
         const groupsBox = document.getElementById('add-st-groups');
         const studentsBox = document.getElementById('add-st-students');
         groupsBox.innerHTML = '';
@@ -410,14 +674,111 @@ const Teacher = {
 
     async saveAddedStudents() {
         if (!this._addedStudentIds.length) { alert('Не выбрано ни одного студента'); return; }
+
         try {
-            await API.post(`/api/projects/${State.currentProjectId}/add_students`, { studentIds: this._addedStudentIds });
+            await API.post(
+                `/api/projects/${State.currentProjectId}/add_students`,
+                { studentIds: this._addedStudentIds }
+            );
             this.closeAddStudentsModal();
             await this.loadProjectState();
             this.renderProjectEditor();
-        } catch (e) { alert(e.message); }
+        } catch (e) {
+            const msg = String(e.message || '');
+            if (msg.includes('уже состоят')) {
+                await this.handleConflicts();
+            } else {
+                alert(msg);
+            }
+        }
     },
 
+    async handleConflicts() {
+        try {
+            const res = await fetch(`/api/projects/${State.currentProjectId}/add_students`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ studentIds: this._addedStudentIds })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.status === 409 && Array.isArray(data.conflicts)) {
+                this.openConflictModal(data.conflicts);
+            } else {
+                alert(data.error || 'Не удалось получить информацию о конфликтах');
+            }
+        } catch (err) {
+            alert('Ошибка проверки конфликтов: ' + err.message);
+        }
+    },
+
+    openConflictModal(conflicts) {
+        this._lastConflictList = conflicts;
+        const list = document.getElementById('conflict-list');
+        if (!list) return;
+
+        list.innerHTML = '';
+        conflicts.forEach(c => {
+            const div = document.createElement('div');
+            div.className = 'conflict-item';
+            const period = `${c.semester}-й семестр, ${c.year}`;
+            const ownMark = c.is_own
+                ? '<span style="color:#2c5aa0;font-size:12px;"> (ваш проект — можно перенести)</span>'
+                : '<span style="color:#c0392b;font-size:12px;"> (проект другого преподавателя — перенос недоступен)</span>';
+            div.innerHTML = `
+                <div class="conflict-name">${c.student_name}</div>
+                <div class="conflict-project">Уже в проекте: «${c.project_title}» ${ownMark}</div>
+                <div class="conflict-period">${period}</div>
+            `;
+            list.appendChild(div);
+        });
+
+        const hasOwn = conflicts.some(c => c.is_own);
+        const btn = document.getElementById('conflict-transfer-btn');
+        if (btn) {
+            btn.disabled = !hasOwn;
+            btn.style.opacity = hasOwn ? '1' : '0.5';
+            btn.style.cursor = hasOwn ? 'pointer' : 'not-allowed';
+        }
+
+        document.getElementById('conflict-modal').classList.remove('hidden');
+    },
+
+    closeConflictModal() {
+        document.getElementById('conflict-modal').classList.add('hidden');
+        this._lastConflictList = [];
+    },
+
+    async confirmTransfer() {
+        const conflicts = this._lastConflictList || [];
+        const ownConflicts = conflicts.filter(c => c.is_own);
+        if (!ownConflicts.length) {
+            alert('Нет студентов, которых можно перенести (все конфликты — чужие проекты)');
+            return;
+        }
+
+        try {
+            const res = await API.post(
+                `/api/projects/${State.currentProjectId}/add_students`,
+                { studentIds: this._addedStudentIds, force: true }
+            );
+            this.closeConflictModal();
+            this.closeAddStudentsModal();
+            await this.loadProjectState();
+            this.renderProjectEditor();
+
+            if (res && res.blocked && res.blocked.length) {
+                const names = res.blocked.map(b => `${b.student_name} («${b.project_title}»)`).join(', ');
+                alert(`Перенесены: ${res.moved?.length || 0}.\nНе добавлены (чужие проекты): ${names}`);
+            }
+        } catch (e) {
+            alert('Ошибка переноса: ' + e.message);
+        }
+    },
+
+    /* ============================================================
+       РАБОТА С СОСТАВОМ
+       ============================================================ */
     async runDistribution() {
         if (!State.currentProjectId) return;
         try {
@@ -441,11 +802,40 @@ const Teacher = {
             alert('Сначала сформируйте команду кнопкой "Сформировать команду"');
             return;
         }
+
         const team = st.teams[0];
-        const role = prompt(`Роль для ${student.full_name}?\nДоступно: ${State.roles.join(', ')}`, 'Разработчик');
-        if (!role || !State.roles.includes(role)) return;
+        this._pendingAssign = { student, team };
+
+        document.getElementById('role-prompt-title').textContent = `Роль для ${student.full_name}`;
+        document.getElementById('role-prompt-text').textContent = 'Выберите роль из списка:';
+
+        const select = document.getElementById('role-prompt-select');
+        select.innerHTML = State.roles.map(r => `<option value="${r}">${r}</option>`).join('');
+        select.value = 'Разработчик';
+        if (!State.roles.includes(select.value)) select.value = State.roles[0];
+
+        document.getElementById('role-prompt-modal').classList.remove('hidden');
+    },
+
+    closeRolePrompt() {
+        document.getElementById('role-prompt-modal').classList.add('hidden');
+        this._pendingAssign = null;
+    },
+
+    async confirmRolePrompt() {
+        const data = this._pendingAssign;
+        if (!data) { this.closeRolePrompt(); return; }
+
+        const role = document.getElementById('role-prompt-select').value;
+        if (!role) { alert('Выберите роль'); return; }
+
+        const { student, team } = data;
         try {
-            await API.post(`/api/projects/${State.currentProjectId}/teams/${team.id}/members`, { studentId: student.id, role: role });
+            await API.post(`/api/projects/${State.currentProjectId}/teams/${team.id}/members`, {
+                studentId: student.id,
+                role: role
+            });
+            this.closeRolePrompt();
             await this.loadProjectState();
             this.renderProjectEditor();
         } catch (e) { alert(e.message); }

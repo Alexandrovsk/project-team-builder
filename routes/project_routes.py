@@ -6,6 +6,38 @@ import json
 
 bp = Blueprint('projects', __name__, url_prefix='/api/projects')
 
+
+def _find_conflicts(student_ids, semester, year, exclude_pid=None):
+    if not student_ids:
+        return []
+    q = ProjectStudent.query.join(Project).filter(
+        ProjectStudent.student_id.in_(student_ids),
+        Project.semester == semester,
+        Project.year == year,
+        Project.status != 'finished'
+    )
+    if exclude_pid is not None:
+        q = q.filter(Project.id != exclude_pid)
+    rows = q.all()
+    conflicts = []
+    seen = set()
+    for ps in rows:
+        if ps.student_id in seen:
+            continue
+        seen.add(ps.student_id)
+        conflicts.append({
+            'student_id': ps.student_id,
+            'student_name': ps.student.full_name,
+            'project_id': ps.project_id,
+            'project_title': ps.project.title,
+            'semester': ps.project.semester,
+            'year': ps.project.year,
+            'teacher_id': ps.project.teacher_id,
+            'is_own': ps.project.teacher_id == g.user.id
+        })
+    return conflicts
+
+
 @bp.get('/my')
 @auth_required
 def my_project():
@@ -56,24 +88,24 @@ def my_project():
         'myTeam': my_team
     })
 
+
 @bp.get('/my/history')
 @auth_required
 def my_history():
-    """Все проекты, в которых участвовал студент (текущие и прошлые)."""
     if g.user.role == 'teacher':
         return jsonify([])
-    
+
     ps_list = ProjectStudent.query.filter_by(student_id=g.user.id).all()
     project_ids = [ps.project_id for ps in ps_list]
-    
+
     projects = Project.query.filter(Project.id.in_(project_ids)).order_by(Project.year.desc(), Project.semester.desc()).all()
-    
+
     result = []
     for p in projects:
         tm = TeamMember.query.join(Team).filter(
             Team.project_id == p.id, TeamMember.student_id == g.user.id
         ).first()
-        
+
         my_team = None
         if tm:
             members = TeamMember.query.filter_by(team_id=tm.team_id).all()
@@ -88,7 +120,7 @@ def my_history():
                     'contact_social': m.student.contact_social
                 } for m in members]
             }
-            
+
         result.append({
             'id': p.id,
             'title': p.title,
@@ -97,8 +129,9 @@ def my_history():
             'year': p.year,
             'myTeam': my_team
         })
-        
+
     return jsonify(result)
+
 
 @bp.get('/notifications')
 @auth_required
@@ -110,12 +143,14 @@ def get_notifications():
         'unread': unread_count
     })
 
+
 @bp.post('/notifications/read')
 @auth_required
 def read_notifications():
     Notification.query.filter_by(user_id=g.user.id, is_read=False).update({'is_read': True})
     db.session.commit()
     return jsonify({'ok': True})
+
 
 @bp.post('/create_empty')
 @role_required('teacher')
@@ -132,7 +167,6 @@ def create_empty_project():
     db.session.add(p)
     db.session.flush()
 
-    # Уведомление преподавателю о создании
     db.session.add(Notification(
         user_id=g.user.id,
         title='Проект создан',
@@ -140,6 +174,7 @@ def create_empty_project():
     ))
     db.session.commit()
     return jsonify({'id': p.id})
+
 
 @bp.get('/dashboard')
 @role_required('teacher')
@@ -151,13 +186,14 @@ def dashboard():
         members = []
         for ps in participants:
             tm = TeamMember.query.join(Team).filter(
-                Team.project_id == p.id, 
+                Team.project_id == p.id,
                 TeamMember.student_id == ps.student_id
             ).first()
             members.append({
                 'id': ps.student.id,
                 'full_name': ps.student.full_name,
                 'group_name': ps.student.group_name,
+                'rating': ps.student.rating if ps.student.rating is not None else 3,
                 'role': tm.role if tm else 'В запасе',
                 'contact_phone': ps.student.contact_phone,
                 'contact_email': ps.student.contact_email,
@@ -173,6 +209,7 @@ def dashboard():
         })
     return jsonify(result)
 
+
 @bp.post('/move_student')
 @role_required('teacher')
 def move_student():
@@ -180,24 +217,55 @@ def move_student():
     student_id = d.get('student_id')
     from_pid = d.get('from_project_id')
     to_pid = d.get('to_project_id')
+    force = bool(d.get('force'))
 
     if not all([student_id, from_pid, to_pid]):
         return jsonify({'error': 'Неверные данные'}), 400
 
-    if int(from_pid) == int(to_pid):
+    student_id = int(student_id)
+    from_pid = int(from_pid)
+    to_pid = int(to_pid)
+
+    if from_pid == to_pid:
         return jsonify({'ok': True})
 
-    if not Project.query.filter_by(id=from_pid, teacher_id=g.user.id).first() or \
-       not Project.query.filter_by(id=to_pid, teacher_id=g.user.id).first():
+    from_project = Project.query.filter_by(id=from_pid, teacher_id=g.user.id).first()
+    to_project = Project.query.filter_by(id=to_pid, teacher_id=g.user.id).first()
+    if not from_project or not to_project:
         return jsonify({'error': 'Доступ запрещен'}), 403
 
     already_there = ProjectStudent.query.filter_by(project_id=to_pid, student_id=student_id).first()
     if already_there:
         return jsonify({'ok': True, 'info': 'Студент уже в этом проекте'})
 
+    # Проверяем конфликты: студент уже в другом проекте с тем же semester/year
+    conflicts = _find_conflicts([student_id], to_project.semester, to_project.year, exclude_pid=to_pid)
+    # Исключаем проект, из которого переносим (он не конфликт, его мы как раз и покидаем)
+    conflicts = [c for c in conflicts if c['project_id'] != from_pid]
+
+    if conflicts and not force:
+        return jsonify({
+            'error': 'Студент уже состоит в другом проекте за этот семестр/год',
+            'conflicts': conflicts
+        }), 409
+
+    if force:
+        for c in conflicts:
+            if not c['is_own']:
+                return jsonify({
+                    'error': 'Нельзя перенести студента из проекта другого преподавателя'
+                }), 403
+            old_pid = c['project_id']
+            teams = Team.query.filter_by(project_id=old_pid).all()
+            for t in teams:
+                tm = TeamMember.query.filter_by(team_id=t.id, student_id=student_id).first()
+                if tm: db.session.delete(tm)
+            old_ps = ProjectStudent.query.filter_by(project_id=old_pid, student_id=student_id).first()
+            if old_ps: db.session.delete(old_ps)
+
     old_ps = ProjectStudent.query.filter_by(project_id=from_pid, student_id=student_id).first()
     allowed_roles = None
-    
+
     if old_ps:
         allowed_roles = old_ps.allowed_roles
         teams = Team.query.filter_by(project_id=from_pid).all()
@@ -212,28 +280,70 @@ def move_student():
 
     return jsonify({'ok': True})
 
+
 @bp.post('/<int:pid>/add_students')
 @role_required('teacher')
 def add_students(pid):
     p = Project.query.filter_by(id=pid, teacher_id=g.user.id).first()
     if not p: return jsonify({'error': 'Проект не найден'}), 404
-    
+
     d = request.get_json() or {}
     ids = d.get('studentIds') or []
-    
+    force = bool(d.get('force'))
+
     existing = [ps.student_id for ps in ProjectStudent.query.filter_by(project_id=pid).all()]
-    for sid in ids:
-        if sid not in existing:
-            db.session.add(ProjectStudent(project_id=pid, student_id=sid))
+    new_ids = [sid for sid in ids if sid not in existing]
+
+    conflicts = _find_conflicts(new_ids, p.semester, p.year, exclude_pid=pid)
+
+    if conflicts and not force:
+        return jsonify({
+            'error': 'Студенты уже состоят в других проектах за этот семестр/год',
+            'conflicts': conflicts
+        }), 409
+
+    moved_ids = []
+    blocked = []
+    if force:
+        for c in conflicts:
+            if not c['is_own']:
+                blocked.append(c)
+                continue
+            old_pid = c['project_id']
+            teams = Team.query.filter_by(project_id=old_pid).all()
+            for t in teams:
+                tm = TeamMember.query.filter_by(team_id=t.id, student_id=c['student_id']).first()
+                if tm: db.session.delete(tm)
+            old_ps = ProjectStudent.query.filter_by(project_id=old_pid, student_id=c['student_id']).first()
+            if old_ps: db.session.delete(old_ps)
+            moved_ids.append(c['student_id'])
+
+        blocked_ids = {c['student_id'] for c in blocked}
+        new_ids = [sid for sid in new_ids if sid not in blocked_ids]
+
+    for sid in new_ids:
+        db.session.add(ProjectStudent(project_id=pid, student_id=sid))
     db.session.commit()
-    return jsonify({'ok': True})
+
+    return jsonify({
+        'ok': True,
+        'moved': moved_ids,
+        'blocked': [{
+            'student_id': c['student_id'],
+            'student_name': c['student_name'],
+            'project_title': c['project_title'],
+            'semester': c['semester'],
+            'year': c['year']
+        } for c in blocked]
+    })
+
 
 @bp.delete('/<int:pid>/students/<int:sid>')
 @role_required('teacher')
 def remove_student(pid, sid):
     p = Project.query.filter_by(id=pid, teacher_id=g.user.id).first()
     if not p: return jsonify({'error': 'Проект не найден'}), 404
-    
+
     ps = ProjectStudent.query.filter_by(project_id=pid, student_id=sid).first()
     if ps: db.session.delete(ps)
     teams = Team.query.filter_by(project_id=pid).all()
@@ -242,6 +352,7 @@ def remove_student(pid, sid):
         if tm: db.session.delete(tm)
     db.session.commit()
     return jsonify({'ok': True})
+
 
 @bp.post('')
 @role_required('teacher')
@@ -267,6 +378,13 @@ def create_project():
     if year < 2000 or year > 2100:
         return jsonify({'error': 'Некорректный год'}), 400
 
+    conflicts = _find_conflicts(ids, semester, year, exclude_pid=None)
+    if conflicts:
+        return jsonify({
+            'error': 'Студенты уже состоят в других проектах за этот семестр/год',
+            'conflicts': conflicts
+        }), 409
+
     p = Project(title=title, teacher_id=g.user.id, status='waiting', semester=semester, year=year)
     db.session.add(p)
     db.session.flush()
@@ -279,6 +397,7 @@ def create_project():
         ))
     db.session.commit()
     return jsonify({'id': p.id, 'semester': p.semester, 'year': p.year})
+
 
 @bp.post('/<int:pid>/survey')
 @role_required('student')
@@ -308,8 +427,7 @@ def submit_survey(pid):
             priorities=json.dumps(pr, ensure_ascii=False),
             is_read=False
         ))
-    
-    # Уведомление преподавателю
+
     project = Project.query.get(pid)
     db.session.add(Notification(
         user_id=project.teacher_id,
@@ -318,6 +436,7 @@ def submit_survey(pid):
     ))
     db.session.commit()
     return jsonify({'ok': True})
+
 
 @bp.post('/<int:pid>/distribute')
 @role_required('teacher')
@@ -341,22 +460,18 @@ def run_distribution(pid):
 
     teams, unassigned = distribute(students, surveys, allowed, team_size=3)
 
-    # Находим или создаем ОДНУ команду
     team_obj = Team.query.filter_by(project_id=pid).first()
     if not team_obj:
         team_obj = Team(project_id=pid, name='Основная команда')
         db.session.add(team_obj)
         db.session.flush()
     else:
-        # Если команда уже есть, очищаем её старый состав
         TeamMember.query.filter_by(team_id=team_obj.id).delete()
         db.session.flush()
 
-    # Заполняем новую команду (teams[0] — это наш единственный список)
     if teams and teams[0]:
         for m in teams[0]:
             db.session.add(TeamMember(team_id=team_obj.id, student_id=m['id'], role=m['role']))
-            # Уведомление студенту
             db.session.add(Notification(
                 user_id=m['id'],
                 title='Вы в команде!',
@@ -366,6 +481,7 @@ def run_distribution(pid):
     p.status = 'moderation'
     db.session.commit()
     return jsonify({'ok': True})
+
 
 @bp.get('/<int:pid>/state')
 @role_required('teacher')
@@ -381,7 +497,9 @@ def state(pid):
     for t in Team.query.filter_by(project_id=pid).order_by(Team.id).all():
         members = [{
             'id': m.student.id, 'full_name': m.student.full_name,
-            'group_name': m.student.group_name, 'role': m.role,
+            'group_name': m.student.group_name, 
+            'rating': m.student.rating if m.student.rating is not None else 3,
+            'role': m.role,
             'contact_phone': m.student.contact_phone,
             'contact_email': m.student.contact_email,
             'contact_social': m.student.contact_social
@@ -409,15 +527,15 @@ def state(pid):
         'studentsCount': ProjectStudent.query.filter_by(project_id=pid).count()
     })
 
+
 @bp.post('/<int:pid>/approve')
 @role_required('teacher')
 def approve(pid):
     p = Project.query.filter_by(id=pid, teacher_id=g.user.id).first()
     if not p: return jsonify({'error': 'Проект не найден'}), 404
-    
+
     p.status = 'approved'
-    
-    # Уведомляем всех участников команды
+
     teams = Team.query.filter_by(project_id=pid).all()
     for t in teams:
         members = TeamMember.query.filter_by(team_id=t.id).all()
@@ -427,9 +545,10 @@ def approve(pid):
                 title='Команды утверждены',
                 message=f'Ваша команда в проекте «{p.title}» официально утверждена. Можно приступать к работе!'
             ))
-            
+
     db.session.commit()
     return jsonify({'ok': True})
+
 
 @bp.get('/<int:pid>/export')
 @role_required('teacher')
@@ -463,6 +582,7 @@ def export_project(pid):
         )
     return jsonify(data)
 
+
 @bp.post('/<int:pid>/archive_and_continue')
 @role_required('teacher')
 def archive_and_continue(pid):
@@ -477,7 +597,6 @@ def archive_and_continue(pid):
     if not new_semester or not new_year:
         return jsonify({'error': 'Укажите новый семестр и год'}), 400
 
-    # 1. Формируем снимок текущих команд
     teams_snapshot = []
     current_teams = Team.query.filter_by(project_id=pid).all()
     for t in current_teams:
@@ -496,28 +615,26 @@ def archive_and_continue(pid):
             'members': members
         })
 
-    # 2. Сохраняем в историю
     history_entry = ProjectHistory(
         project_id=p.id,
-        semester=p.semester,  # записываем старый семестр
-        year=p.year,          # записываем старый год
+        semester=p.semester,
+        year=p.year,
         snapshot_data=json.dumps(teams_snapshot, ensure_ascii=False)
     )
     db.session.add(history_entry)
 
-    # 3. Очищаем текущие команды (сначала участников, чтобы не нарушать ForeignKey в PostgreSQL)
     for t in current_teams:
         TeamMember.query.filter_by(team_id=t.id).delete()
     Team.query.filter_by(project_id=pid).delete()
 
-    # 4. Обновляем семестр и год у проекта
     p.semester = int(new_semester)
     p.year = int(new_year)
-    p.status = 'waiting'  # Сбрасываем статус в 'Ожидание'
+    p.status = 'waiting'
 
     db.session.commit()
 
     return jsonify({'ok': True, 'message': 'Проект успешно перенесен в новый семестр'})
+
 
 @bp.get('/<int:pid>/history')
 @role_required('teacher')
@@ -525,6 +642,6 @@ def get_project_history(pid):
     p = Project.query.filter_by(id=pid, teacher_id=g.user.id).first()
     if not p:
         return jsonify({'error': 'Проект не найден'}), 404
-    
+
     history = ProjectHistory.query.filter_by(project_id=pid).order_by(ProjectHistory.created_at.desc()).all()
     return jsonify([h.to_dict() for h in history])
