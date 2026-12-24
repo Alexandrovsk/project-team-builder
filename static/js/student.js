@@ -43,6 +43,7 @@ const Student = {
         }
     },
 
+    /* ---------- КОПИРОВАНИЕ КОНТАКТОВ (в профиле одногруппника) ---------- */
     copyContact(el) {
         const value = el.dataset.value || el.textContent;
         const done = () => {
@@ -68,6 +69,7 @@ const Student = {
         document.body.removeChild(ta);
     },
 
+    /* ---------- ИСТОРИЯ ПРОЕКТОВ ---------- */
     async loadProjectsHistory() {
         try {
             const list = await API.get('/api/projects/my/history');
@@ -87,38 +89,38 @@ const Student = {
                 let teamHtml = '<span style="color:#999; font-size:12px;">Команда ещё не сформирована</span>';
                 if (p.myTeam) {
                     teamHtml = p.myTeam.members.map(m => {
-                        const contacts = [];
-                        if (m.contact_phone) contacts.push(`<span class="contact-link" data-value="${m.contact_phone}" title="Нажмите, чтобы скопировать" onclick="Student.copyContact(this)">${m.contact_phone}</span>`);
-                        if (m.contact_email) contacts.push(`<span class="contact-link" data-value="${m.contact_email}" title="Нажмите, чтобы скопировать" onclick="Student.copyContact(this)">${m.contact_email}</span>`);
-                        if (m.contact_social) contacts.push(`<span class="contact-link" data-value="${m.contact_social}" title="Нажмите, чтобы скопировать" onclick="Student.copyContact(this)">${m.contact_social}</span>`);
-                        const contactsHtml = contacts.length
-                            ? contacts.join('<span class="contact-sep"> · </span>')
-                            : '<span style="color:#aaa;">Контакты не указаны</span>';
+                        const isSelf = State.user && m.id === State.user.id;
+                        const nameHtml = isSelf
+                            ? `<strong>${m.full_name}</strong>`
+                            : `<a href="#" style="color:var(--accent);" onclick="Student.openTeammateProfileFromHistory(${m.id}, ${p.id}); return false;">${m.full_name}</a>`;
+                        const action = isSelf
+                            ? '<span style="color:#aaa; font-size:12px;">Это вы</span>'
+                            : `<button class="btn secondary btn-sm" onclick="Student.openTeammateProfileFromHistory(${m.id}, ${p.id})">Открыть профиль</button>`;
 
-                        return `<li style="margin-bottom:6px; display:flex; justify-content:space-between; gap:12px;">
-                        <span>${m.full_name} <span style="color:#888;">(${m.role})</span></span>
-                        <span style="text-align:right; white-space:nowrap;">${contactsHtml}</span>
-                    </li>`;
+                        return `<li style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
+                            <span>${nameHtml} <span style="color:#888;">(${m.role})</span></span>
+                            ${action}
+                        </li>`;
                     }).join('');
                 }
 
                 return `
-                <div style="border: 1px solid #ddd; ${borderStyle} padding: 15px; margin-bottom: 15px; border-radius: 6px; background: white;">
-                    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
-                        <div>
-                            <h4 style="margin:0; color:#2c3e50;">${p.title}</h4>
-                            <div style="color:#666; font-size:13px; margin-top:3px;">${p.semester}-й семестр, ${p.year}</div>
+                    <div style="border: 1px solid #ddd; ${borderStyle} padding: 15px; margin-bottom: 15px; border-radius: 6px; background: white;">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
+                            <div>
+                                <h4 style="margin:0; color:#2c3e50;">${p.title}</h4>
+                                <div style="color:#666; font-size:13px; margin-top:3px;">${p.semester}-й семестр, ${p.year}</div>
+                            </div>
+                            <span style="font-size:11px; padding:3px 8px; background:#eee; border-radius:4px;">${labels[p.status] || p.status}</span>
                         </div>
-                        <span style="font-size:11px; padding:3px 8px; background:#eee; border-radius:4px;">${labels[p.status] || p.status}</span>
+                        <div style="background:#f4f6f8; padding:10px; border-radius:4px;">
+                            <strong style="font-size:13px; color:#333;">${p.myTeam ? 'Ваша команда (Роль: ' + p.myTeam.role + ')' : 'Состав'}</strong>
+                            <ul style="margin:5px 0 0 15px; padding:0; font-size:13px; color:#555; list-style:none;">
+                                ${teamHtml}
+                            </ul>
+                        </div>
                     </div>
-                    <div style="background:#f4f6f8; padding:10px; border-radius:4px;">
-                        <strong style="font-size:13px; color:#333;">${p.myTeam ? 'Ваша команда (Роль: ' + p.myTeam.role + ')' : 'Состав'}</strong>
-                        <ul style="margin:5px 0 0 15px; padding:0; font-size:13px; color:#555; list-style:none;">
-                            ${teamHtml}
-                        </ul>
-                    </div>
-                </div>
-            `;
+                `;
             }).join('');
         } catch (e) {
             console.error(e);
@@ -140,6 +142,17 @@ const Student = {
 
         const avatar = document.getElementById('student-avatar');
         if (avatar) avatar.textContent = (u.full_name || '?').charAt(0).toUpperCase();
+    },
+
+    async saveContact(field, inputId) {
+        const val = document.getElementById(inputId).value.trim();
+        const payload = {};
+        payload[field] = val;
+
+        try {
+            State.user = await API.patch('/api/auth/profile', payload);
+            alert('Контакт сохранен!');
+        } catch (e) { alert(e.message); }
     },
 
     editField(field) {
@@ -284,18 +297,103 @@ const Student = {
         const tbody = document.getElementById('my-team-body');
         tbody.innerHTML = '';
         project.myTeam.members.forEach(m => {
-            let contactsHtml = '';
-            if (m.contact_phone) contactsHtml += `<div><a href="tel:${m.contact_phone}" class="inline-link" style="margin-left:0;">${m.contact_phone}</a></div>`;
-            if (m.contact_email) contactsHtml += `<div><a href="mailto:${m.contact_email}" class="inline-link" style="margin-left:0;">${m.contact_email}</a></div>`;
-            if (m.contact_social) {
-                const url = m.contact_social.startsWith('http') ? m.contact_social : 'https://' + m.contact_social;
-                contactsHtml += `<div><a href="${url}" target="_blank" class="inline-link" style="margin-left:0;">${m.contact_social}</a></div>`;
-            }
-            if (!contactsHtml) contactsHtml = '<span style="color:#999;font-size:12px;">Не указаны</span>';
+            const isSelf = State.user && m.id === State.user.id;
+            const nameHtml = isSelf
+                ? `<strong>${m.full_name}</strong>`
+                : `<a href="#" style="color:var(--accent);" onclick="Student.openTeammateProfile(${m.id}); return false;">${m.full_name}</a>`;
+            const action = isSelf
+                ? '<span style="color:#aaa; font-size:12px;">Это вы</span>'
+                : `<button class="btn secondary btn-sm" onclick="Student.openTeammateProfile(${m.id})">Открыть профиль</button>`;
 
             const tr = document.createElement('tr');
-            tr.innerHTML = `<td>${m.full_name}</td><td>${m.group_name || '—'}</td><td>${m.role}</td><td>${contactsHtml}</td>`;
+            tr.innerHTML = `<td>${nameHtml}</td><td>${m.group_name || '—'}</td><td>${m.role}</td><td>${action}</td>`;
             tbody.appendChild(tr);
         });
+    },
+
+    /* ---------- ПРОФИЛЬ ОДНОГРУППНИКА ---------- */
+    async openTeammateProfile(memberId) {
+        const project = State.project;
+        if (!project || !project.myTeam || !project.myTeam.members) {
+            alert('Данные команды недоступны');
+            return;
+        }
+        const member = project.myTeam.members.find(m => m.id === memberId);
+        if (!member) {
+            alert('Этот студент не в вашей команде');
+            return;
+        }
+        await this._showTeammateProfile(member);
+    },
+
+    async openTeammateProfileFromHistory(memberId, projectId) {
+        let member = null;
+
+        if (State.project && State.project.id === projectId && State.project.myTeam) {
+            member = (State.project.myTeam.members || []).find(m => m.id === memberId);
+        }
+
+        if (!member) {
+            try {
+                const list = await API.get('/api/projects/my/history');
+                const proj = (list || []).find(p => p.id === projectId);
+                if (proj && proj.myTeam) {
+                    member = (proj.myTeam.members || []).find(m => m.id === memberId);
+                }
+            } catch (e) { /* ignore */ }
+        }
+
+        if (!member) {
+            alert('Не удалось найти участника');
+            return;
+        }
+        await this._showTeammateProfile(member);
+    },
+
+    async _showTeammateProfile(member) {
+        document.getElementById('tm-title').textContent = member.full_name;
+        document.getElementById('tm-meta').textContent = `${member.group_name || '—'} · роль: ${member.role}`;
+
+        const body = document.getElementById('tm-body');
+        body.innerHTML = '<p style="color:#888;padding:10px">Загрузка...</p>';
+        document.getElementById('teammate-profile-modal').classList.remove('hidden');
+
+        let data = null;
+        try {
+            data = await API.get(`/api/students/${member.id}/profile`);
+        } catch (e) {
+            data = null;
+        }
+
+        const s = (data && data.student) || {
+            full_name: member.full_name,
+            group_name: member.group_name,
+            rating: null,
+            contact_phone: member.contact_phone,
+            contact_email: member.contact_email,
+            contact_social: member.contact_social
+        };
+
+        const contacts = [];
+        if (s.contact_phone) contacts.push(`<div><strong>Телефон:</strong> <span class="contact-link" data-value="${s.contact_phone}" onclick="Student.copyContact(this)">${s.contact_phone}</span></div>`);
+        if (s.contact_email) contacts.push(`<div><strong>Почта:</strong> <span class="contact-link" data-value="${s.contact_email}" onclick="Student.copyContact(this)">${s.contact_email}</span></div>`);
+        if (s.contact_social) contacts.push(`<div><strong>Соцсеть:</strong> <span class="contact-link" data-value="${s.contact_social}" onclick="Student.copyContact(this)">${s.contact_social}</span></div>`);
+        if (!contacts.length) contacts.push('<div style="color:#888">Контакты не указаны</div>');
+
+        body.innerHTML = `
+            <div class="card" style="margin-bottom:0;">
+                <div style="font-size:14px; line-height:1.7;">
+                    <div><strong>ФИО:</strong> ${s.full_name}</div>
+                    <div><strong>Группа:</strong> ${s.group_name || '—'}</div>
+                    <div><strong>Рейтинг:</strong> ${s.rating ?? '—'}</div>
+                    <div><strong>Роль в команде:</strong> ${member.role}</div>
+                    <div style="margin-top:8px;">${contacts.join('')}</div>
+                </div>
+            </div>
+        `;
+    },
+
+    closeTeammateProfile() {
+        document.getElementById('teammate-profile-modal').classList.add('hidden');
     }
 };

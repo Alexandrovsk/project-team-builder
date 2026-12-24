@@ -84,9 +84,7 @@
         background: #f5f7fa;
     }
 
-/* ============================================================
-   КАРТОЧКИ ПРОЕКТОВ (дашборд)
-   ============================================================ */
+/* Карточки проектов */
 .projects-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -412,61 +410,56 @@
             margin-right: 4px;
         }
 
-#role-prompt-modal .modal-box {
-    background: #fff;
-    color: #222;
+/* Контакты (копируются по клику) */
+.contact-link {
+    color: var(--accent);
+    text-decoration: underline;
+    font-size: 13px;
+    cursor: pointer;
 }
 
-#role-prompt-modal select {
-    width: 100%;
-    padding: 9px 10px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    font-size: 14px;
-    background: #fff;
-    margin-bottom: 0;
-}
-
-/* Таблица редактирования команды: не даём селекту роли обрезаться */
-.team-edit-table {
-    table-layout: fixed;
-    width: 100%;
-}
-
-    .team-edit-table td,
-    .team-edit-table th {
-        vertical-align: middle;
+    .contact-link:hover {
+        color: var(--accent-hover);
     }
 
-    .team-edit-table select {
-        width: 100%;
-        max-width: 100%;
-        padding: 4px 6px;
+.contact-sep {
+    color: #bbb;
+    margin: 0 2px;
+}
+
+/* Единый блок команды + запас */
+.team-box {
+    display: flex;
+    flex-direction: column;
+}
+
+.team-box-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 4px;
+}
+
+    .team-box-header h4 {
         margin: 0;
-        font-size: 13px;
-        text-overflow: ellipsis;
     }
 
-    .team-edit-table .btn.danger {
-        padding: 4px 8px;
-        font-size: 12px;
-        white-space: nowrap;
-    }
-
-
-/* Редактор проекта: состав шире, запас уже */
-.team-layout {
-    align-items: flex-start;
+.team-unassigned {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid #e5e5e5;
 }
 
-    .team-layout > .team-main-card {
-        flex: 2.2;
+    .team-unassigned h4 {
+        margin-bottom: 8px;
     }
 
-    .team-layout > .team-side-card {
-        flex: 0.8;
-        min-width: 220px;
-    }
+.project-actions-row {
+    display: flex;
+    justify-content: flex-start;
+    margin: 4px 0 10px;
+}
 
 .team-edit-table {
     table-layout: auto;
@@ -478,12 +471,6 @@
         vertical-align: middle;
         padding: 8px 8px;
     }
-
-        .team-edit-table td:first-child,
-        .team-edit-table th:first-child {
-            white-space: normal;
-            line-height: 1.25;
-        }
 
         .team-edit-table td:nth-child(2),
         .team-edit-table th:nth-child(2) {
@@ -505,19 +492,18 @@
         white-space: nowrap;
     }
 
-/* Контакты в истории проектов студента */
-.contact-link {
-    color: var(--accent);
-    text-decoration: underline;
-    font-size: 13px;
-    cursor: pointer;
+/* Модалка выбора роли */
+#role-prompt-modal .modal-box {
+    background: #fff;
+    color: #222;
 }
 
-    .contact-link:hover {
-        color: var(--accent-hover);
-    }
-
-.contact-sep {
-    color: #bbb;
-    margin: 0 2px;
+#role-prompt-modal select {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 14px;
+    background: #fff;
+    margin-bottom: 0;
 }

@@ -175,7 +175,7 @@
                                     <th>ФИО</th>
                                     <th>Группа</th>
                                     <th>Роль</th>
-                                    <th>Контакты</th>
+                                    <th style="width:160px;"></th>
                                 </tr>
                             </thead>
                             <tbody id="my-team-body"></tbody>
@@ -340,15 +340,6 @@
                         <button class="btn secondary" onclick="Teacher.showProjectsList()">← К списку</button>
                     </div>
 
-                    <div class="role-legend">
-                        <span class="role-legend-title">Роли:</span>
-                        <span class="role-legend-item"><span class="member-chip role-manager">Проект менеджер</span></span>
-                        <span class="role-legend-item"><span class="member-chip role-analyst">Аналитик</span></span>
-                        <span class="role-legend-item"><span class="member-chip role-designer">Проектировщик</span></span>
-                        <span class="role-legend-item"><span class="member-chip role-dev">Разработчик</span></span>
-                        <span class="role-legend-item"><span class="member-chip role-tester">Тестировщик</span></span>
-                    </div>
-
                     <div class="card team-box">
                         <div class="team-box-header">
                             <h4>Состав команды</h4>
@@ -360,7 +351,7 @@
                                 <tr>
                                     <th>ФИО</th>
                                     <th>Группа</th>
-                                    <th style="width:180px;">Роль</th>
+                                    <th>Роль</th>
                                     <th style="width:76px;"></th>
                                 </tr>
                             </thead>
@@ -581,21 +572,7 @@
         </div>
     </div>
 
-    <!-- Модальное окно: выбор роли для студента -->
-    <div id="role-prompt-modal" class="modal-overlay hidden">
-        <div class="modal-box" style="width:420px">
-            <h3 id="role-prompt-title">Выбор роли</h3>
-            <p id="role-prompt-text" class="modal-hint"></p>
-            <label class="form-label">Роль</label>
-            <select id="role-prompt-select"></select>
-            <div style="display:flex; gap:10px; margin-top:16px; justify-content:flex-end">
-                <button class="btn secondary" onclick="Teacher.closeRolePrompt()">Отмена</button>
-                <button class="btn" onclick="Teacher.confirmRolePrompt()">Назначить</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Модальное окно: профиль студента -->
+    <!-- Модальное окно: профиль студента (для преподавателя) -->
     <div id="student-profile-modal" class="modal-overlay hidden">
         <div class="modal-box" style="width:640px">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px;">
@@ -606,6 +583,34 @@
                 <button class="btn secondary btn-sm" onclick="Teacher.closeStudentProfile()">Закрыть</button>
             </div>
             <div id="sp-body" style="max-height:60vh; overflow-y:auto;"></div>
+        </div>
+    </div>
+
+    <!-- Модальное окно: профиль одногруппника (для студента) -->
+    <div id="teammate-profile-modal" class="modal-overlay hidden">
+        <div class="modal-box" style="width:520px">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px;">
+                <div>
+                    <h3 id="tm-title" style="margin:0">Профиль участника</h3>
+                    <div id="tm-meta" class="muted-text"></div>
+                </div>
+                <button class="btn secondary btn-sm" onclick="Student.closeTeammateProfile()">Закрыть</button>
+            </div>
+            <div id="tm-body" style="max-height:50vh; overflow-y:auto;"></div>
+        </div>
+    </div>
+
+    <!-- Модальное окно: выбор роли для студента (преподаватель) -->
+    <div id="role-prompt-modal" class="modal-overlay hidden">
+        <div class="modal-box" style="width:420px">
+            <h3 id="role-prompt-title">Выбор роли</h3>
+            <p id="role-prompt-text" class="modal-hint"></p>
+            <label class="form-label">Роль</label>
+            <select id="role-prompt-select"></select>
+            <div style="display:flex; gap:10px; margin-top:16px; justify-content:flex-end">
+                <button class="btn secondary" onclick="Teacher.closeRolePrompt()">Отмена</button>
+                <button class="btn" onclick="Teacher.confirmRolePrompt()">Назначить</button>
+            </div>
         </div>
     </div>
 

@@ -1,5 +1,5 @@
-from flask import Blueprint, jsonify
-from models import db, User
+from flask import Blueprint, request, jsonify, g
+from models import db, User, ProjectStudent, TeamMember, Team
 from auth import auth_required, role_required
 
 bp = Blueprint('directory', __name__, url_prefix='/api')
@@ -7,7 +7,7 @@ bp = Blueprint('directory', __name__, url_prefix='/api')
 
 @bp.get('/roles')
 def roles():
-    return jsonify(['Проект менеджер','Аналитик','Проектировщик','Разработчик','Тестировщик'])
+    return jsonify(['Проект менеджер', 'Аналитик', 'Проектировщик', 'Разработчик', 'Тестировщик'])
 
 
 @bp.get('/groups')
@@ -25,15 +25,31 @@ def students():
     rows = User.query.filter_by(role='student').order_by(User.group_name, User.full_name).all()
     return jsonify([u.to_dict() for u in rows])
 
-@bp.get('/students/<int:sid>/profile')
-@role_required('teacher')
-def student_profile(sid):
-    from models import ProjectStudent, TeamMember, Team, Survey, Project
-    from auth import auth_required
 
+@bp.get('/students/<int:sid>/profile')
+@auth_required
+def student_profile(sid):
     u = User.query.get(sid)
     if not u or u.role != 'student':
         return jsonify({'error': 'Студент не найден'}), 404
+
+    # Студент может смотреть только участников своей команды (в любом проекте)
+    if g.user.role == 'student' and g.user.id != sid:
+        allowed = False
+        my_parts = ProjectStudent.query.filter_by(student_id=g.user.id).all()
+        for ps in my_parts:
+            p = ps.project
+            tm_self = TeamMember.query.join(Team).filter(
+                Team.project_id == p.id, TeamMember.student_id == g.user.id
+            ).first()
+            tm_target = TeamMember.query.join(Team).filter(
+                Team.project_id == p.id, TeamMember.student_id == sid
+            ).first()
+            if tm_self and tm_target and tm_self.team_id == tm_target.team_id:
+                allowed = True
+                break
+        if not allowed:
+            return jsonify({'error': 'Нет доступа'}), 403
 
     ps_list = ProjectStudent.query.filter_by(student_id=sid).all()
     projects = []
